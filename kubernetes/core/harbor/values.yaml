@@ -269,12 +269,8 @@ redis:
   type: internal
   internal:
     image:
-      repository: goharbor/redis-photon
-      # v2.15.2 was never published to Docker Hub (latest stable is v2.14.6);
-      # its absence left harbor-core/jobservice crashlooping on the redis
-      # cache since the 1.19.1 upgrade. Redis is a cache/queue here, so the
-      # minor-version skew is harmless.
-      tag: v2.14.6
+      repository: goharbor/valkey-photon
+      tag: *tagVersion
     jobserviceDatabaseIndex: "1"
     registryDatabaseIndex: "2"
     trivyAdapterIndex: "5"
