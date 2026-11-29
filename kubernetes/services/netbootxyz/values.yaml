@@ -91,7 +91,10 @@ route:
   app:
     enabled: true
     annotations:
-      
+      # Internal-only route: no public DNS publishing (like the llm-router
+      # admin UI). The internal unifi-dns also excludes this route.
+      external-dns.kubernetes.io/controller: "false"
+      gatus.home-operations.com/enabled: "false"
     hostnames:
       - netboot.cloud.danmanners.com
     kind: HTTPRoute
@@ -99,6 +102,10 @@ route:
       - name: gwapi
         namespace: default
         sectionName: https-cloud
+    rules:
+      - backendRefs:
+          - identifier: core
+            port: 3000
 persistence:
   # Boot files and web UI config — must persist across restarts so menu
   # state and downloaded boot files are retained.
