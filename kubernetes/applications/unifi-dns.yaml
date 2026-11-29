@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 # Internal (split-horizon) view of cloud.danmanners.com, written into UniFi local DNS.
 # The public view is the `external-dns` app (PowerDNS on keeper).
 apiVersion: argoproj.io/v1alpha1
