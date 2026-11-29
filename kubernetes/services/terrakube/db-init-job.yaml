@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/batch/job_v1.json
 # Creates the `terrakube` role and database on the shared cluster PostgreSQL
 # (db-rw.database.svc), following the same postgres-init pattern used by
 # open-webui/keycloak. The postgres-init image is idempotent, so re-runs

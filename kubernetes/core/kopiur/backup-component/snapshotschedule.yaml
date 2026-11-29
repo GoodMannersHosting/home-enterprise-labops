@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kopiur.home-operations.com/snapshotschedule_v1alpha1.json
 # SnapshotSchedule template — the backup cron.
 # This is consumed by the Kustomize component and patched per-app.
 #

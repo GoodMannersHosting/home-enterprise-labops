@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/core/service_v1.json
 # Public record for the gwapi target name. The internal (UniFi) view answers
 # this name with 172.31.0.10 instead; see kube-system/unifi-dns.
 apiVersion: v1

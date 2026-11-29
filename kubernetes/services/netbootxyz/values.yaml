@@ -1,21 +1,4 @@
-# netboot.xyz — iPXE-based PXE boot server (TFTP + assets + web UI)
-#
-# DHCP is NOT served by this container (dnsmasq runs with --port=0 to provide
-# only TFTP), so the LAN DHCP server must be configured to point at this
-# service (see readme.md). Everything else — TFTP boot files, NGINX assets,
-# web configuration UI — is served on the LoadBalancer IP.
-#
-# Container runs init/supervisord as root; daemons (nginx, dnsmasq/tftpd,
-# webapp) run as the nbxyz user (PUID/PGID 1000 by default, matching the
-# fsGroup below so the PVCs are writable by it).
-#
-# Ports:
-#   69/udp  TFTP — boot files served from /config/menus
-#   80/tcp  NGINX — live image assets served from /assets
-#   3000/tcp  web configuration UI
-#
-# Memory budget is modest (nginx + tftp + a small node app); the 50Gi assets
-# PVC is for local mirror of live ISOs, which is optional.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/refs/tags/app-template-5.1.0/charts/library/common/values.schema.json
 ---
 defaultPodOptions:
   automountServiceAccountToken: false
@@ -79,12 +62,19 @@ service:
     enabled: true
     controller: main
     primary: true
+    type: ClusterIP
+    ports:
+      web:
+        enabled: true
+        port: 3000
+        targetPort: web
+        protocol: TCP
+  public:
+    enabled: true
+    controller: main
+    primary: false
     type: LoadBalancer
     annotations:
-      # New LB services use the 172.31.0.60-69 pool (header comment in
-      # ../../core/gateway-api/meticulous-tcp-gateway.yaml); .60 is the
-      # meticulous TCP gateway, .61 is intel-llama and .62 is intel-vl, so
-      # this takes .63. Verify nothing else has claimed it before applying.
       lbipam.cilium.io/ips: "172.31.0.63"
     ports:
       tftp:
@@ -97,12 +87,18 @@ service:
         port: 80
         targetPort: http
         protocol: TCP
-      web:
-        enabled: true
-        port: 3000
-        targetPort: web
-        protocol: TCP
-
+route:
+  app:
+    enabled: true
+    annotations:
+      
+    hostnames:
+      - netboot.cloud.danmanners.com
+    kind: HTTPRoute
+    parentRefs:
+      - name: gwapi
+        namespace: default
+        sectionName: https-cloud
 persistence:
   # Boot files and web UI config — must persist across restarts so menu
   # state and downloaded boot files are retained.

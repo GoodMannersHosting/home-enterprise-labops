@@ -1,9 +1,9 @@
 # netboot.xyz
 
 PXE boot server (iPXE) for the cluster. The container serves TFTP boot files
-plus an NGINX-hosted asset tree and a web configuration UI, exposed on a
-LoadBalancer IP. Everything PXE-capable — including legacy BIOS and modern
-UEFI boot — is served from this single address.
+and an NGINX-hosted asset tree via a LoadBalancer IP, plus a web configuration
+UI reached via an internal-only Gateway API route. Everything PXE-capable —
+including legacy BIOS and modern UEFI boot — is served from this single address.
 
 | Port | Protocol | Purpose |
 |------|----------|---------|
@@ -11,8 +11,16 @@ UEFI boot — is served from this single address.
 | 80 | TCP | NGINX — live image assets served from `/assets` |
 | 3000 | TCP | web configuration UI (menu editor / assets manager) |
 
-Exposed on the **Cilium BGP LoadBalancer** `172.31.0.63`
-(declared via `lbipam.cilium.io/ips` in `values.yaml`).
+Two service surfaces:
+
+- **PXE boot path** — served directly on the **Cilium BGP LoadBalancer**
+  `172.31.0.63` (declared via `lbipam.cilium.io/ips` in `values.yaml`):
+  TFTP boot files on 69/udp and NGINX assets on 80.
+- **Admin UI** — `netbootxyz-core` (ClusterIP) → internal-only HTTPS route on
+  the `netbootxyz-admin` gateway
+  (`https://netboot.cloud.danmanners.com`, wildcard cert,
+  `external-dns` disabled — internal-only like the llm-router admin UI, not
+  published at the WAN edge).
 
 ## ⚠️ DHCP is required (external)
 
@@ -51,7 +59,11 @@ Other boot files available (baked into the image; see the
 
 ## Managing the service
 
-- **Web UI** (menu editor / local asset mirror): `http://172.31.0.63:3000`
+- **Web UI** (menu editor / local asset mirror):
+  `https://netboot.cloud.danmanners.com` (internal-only; see `admin-gateway.yaml`).
+  Note that internal DNS resolution of the hostname is handled by the UniFi
+  internal zone (like `llm-admin.cloud.danmanners.com`) — add an A record for
+  `netboot.cloud.danmanners.com` if it does not already exist.
 - **Local asset mirror**: download live ISOs from the web UI with the server
   as the `live_endpoint` (`http://172.31.0.63`). Set the menu
   `live_endpoint` to the server IP (and port 80) so boot clients fetch assets

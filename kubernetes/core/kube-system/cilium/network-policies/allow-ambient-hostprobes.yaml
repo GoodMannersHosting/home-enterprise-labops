@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
 # Istio ambient sends kubelet health probes to mesh-enrolled pods through a
 # SNAT'd link-local address (169.254.7.127) that Cilium doesn't otherwise
 # recognize. Without this, any default-deny CiliumNetworkPolicy/NetworkPolicy

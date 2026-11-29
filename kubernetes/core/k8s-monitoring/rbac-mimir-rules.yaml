@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/rbac.authorization.k8s.io/clusterrole_v1.json
 # RBAC for mimir.rules.kubernetes and mimir.alerts.kubernetes (see
 # values.yaml, collectors.alloy-singleton): matches Grafana's documented RBAC
 # for these components (namespaces + prometheusrules/alertmanagerconfigs
@@ -21,6 +22,7 @@ rules:
     resources: ["alertmanagerconfigs"]
     verbs: ["get", "list", "watch"]
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/rbac.authorization.k8s.io/clusterrolebinding_v1.json
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:

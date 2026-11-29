@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/networking.istio.io/envoyfilter_v1alpha3.json
 # Adds security response headers to every response served through the gwapi
 # Gateway, equivalent to a gateway-wide ResponseHeaderModifier (HSTS is a
 # response header, so no RequestHeaderModifier is involved).

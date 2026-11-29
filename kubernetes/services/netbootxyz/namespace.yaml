@@ -1,9 +1,13 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/core/namespace_v1.json
 apiVersion: v1
 kind: Namespace
 metadata:
   name: netbootxyz
   labels:
     istio.io/dataplane-mode: ambient
+    # Required by the admin Gateway's allowedRoutes selector (same convention
+    # as aiml's namespace).
+    kubernetes.io/metadata.name: netbootxyz
     # The container runs init/supervisord as root and nginx/tftpd/webapp as
     # the nbxyz user, so it is privileged like the other network-facing
     # services (harbor, valheim, iperf3).

@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kopiur.home-operations.com/clusterrepository_v1alpha1.json
 # ClusterRepository — shared Kopia repository for all namespaces.
 # Points at QNAP S3-compatible endpoint (10.3.0.15:8010).
 #
