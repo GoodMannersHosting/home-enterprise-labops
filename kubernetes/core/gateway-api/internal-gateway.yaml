@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.networking.k8s.io/gateway_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: internal-gw
+  namespace: default
+  annotations:
+    external-dns.kubernetes.io/controller: "false"
+spec:
+  gatewayClassName: istio
+  infrastructure:
+    annotations:
+      # The shared internal gateway is .60 — .61 is intel-llama, .62 is
+      # intel-vl, .63 is the netbootxyz public PXE service. .64+ are free.
+      lbipam.cilium.io/ips: "172.31.0.60"
+  listeners:
+    - name: https
+      hostname: "*.cloud.danmanners.com"
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: wildcard
+      allowedRoutes:
+        namespaces:
+          from: All
