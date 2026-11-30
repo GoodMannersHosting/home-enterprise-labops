@@ -60,3 +60,23 @@ spec:
       recordTTL: 300
       targets:
         - 172.31.0.34
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/externaldns.k8s.io/dnsendpoint_v1alpha1.json
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: ceph-internal
+spec:
+  endpoints:
+    - dnsName: ceph.cloud.danmanners.com
+      recordType: A
+      recordTTL: 300
+      targets:
+        - 172.21.9.99
+    - dnsName: s3.cloud.danmanners.com
+      recordType: A
+      recordTTL: 300
+      targets:
+        - 172.21.9.99
+        - 172.21.4.160
+        - 172.21.12.116
