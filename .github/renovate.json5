@@ -28,5 +28,14 @@
         '#\\s?renovate: image=(?<depName>.*?)\\s?appVersion:\\s?\\"?(?<currentValue>[\\w+\\.\\-]*)"',
       ],
     },
+    {
+      customType: "regex",
+      datasourceTemplate: "docker",
+      depNameTemplate: "quay.io/ceph/ceph",
+      managerFilePatterns: ["/(^|/)ansible/inventory/group_vars/ceph\\.yml$/"],
+      matchStrings: [
+        "ceph_version:\\s*(?<currentValue>[^\\s#]+)",
+      ],
+    },
   ],
 }
