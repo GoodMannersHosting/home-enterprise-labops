@@ -24,11 +24,11 @@ spec:
     - rerank-docs
     - transcribe
   members:
-    - userID: dan
+    - userID: danmanners
       role: admin
-    - userID: james
+    - userID: James-DeLorenzo
       role: user
     - userID: coolguy1771
       role: admin
-    - userID: rwalter
+    - userID: rwaltr
       role: admin
