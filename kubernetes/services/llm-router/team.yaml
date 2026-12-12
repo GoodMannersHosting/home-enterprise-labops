@@ -25,10 +25,10 @@ spec:
     - transcribe
   members:
     - userID: danmanners
-      role: admin
+      role: user
     - userID: James-DeLorenzo
       role: user
     - userID: coolguy1771
-      role: admin
+      role: user
     - userID: rwaltr
-      role: admin
+      role: user
