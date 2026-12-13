@@ -169,7 +169,17 @@ user to use SSO for more than 5 users". Keep the count at 5 or fewer
 LiteLLM Enterprise license. Admin-level rights come from OIDC group mapping
 (`llm-admin` -> `proxy_admin`), not from team roles — team-level admin
 assignment is a premium feature and the operator reconcile fails for
-`role: admin`. Fetch a key with:
+`role: admin`.
+
+The enterprise trial was requested via the /enterprise form (intent: 30-day
+trial). When the trial key arrives from the LiteLLM team: add `LITELLM_LICENSE`
+to OpenBao (e.g. `secret/dan/aiml/litellm-license`) and a
+`LITELLM_LICENSE` env var in `proxy.yaml` (value from OpenBao). Once the
+license is live, team members can go back to `role: admin` (drop the
+free-tier downgrade) and more than 5 billable users are allowed. Until then,
+keep the count at 5 or fewer.
+
+Fetch a key with:
 
 ```bash
 kubectl get secret llm-router-key-dan -n aiml \
