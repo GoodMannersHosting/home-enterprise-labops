@@ -41,7 +41,7 @@ depends on.
 | `model-bonsai.yaml` | `LiteLLMModel` pointing at a bare-metal endpoint (`10.2.30.217:8080`), authenticated via `bonsai-llm-api-key` |
 | `externalsecret.bonsai.yaml` | `ExternalSecret` that materializes `bonsai-llm-api-key` from OpenBao |
 | `team.yaml` | `LiteLLMTeam` `scum` — shared team the virtual keys below belong to |
-| `virtualkeys.yaml` | One `LiteLLMVirtualKey` per member of `scum` (dan, james, tyler) |
+| `virtualkeys.yaml` | One `LiteLLMVirtualKey` per member of `scum` (dan, james, tyler, rwalter) |
 | `ui-credentials.yaml` | `ExternalSecret` that materializes the admin UI's `UI_PASSWORD` from OpenBao through the cluster-wide store |
 | `db/` | `database`-namespace resources: the OpenBao-backed `ExternalSecret` for the `litellm` Postgres role and the native CNPG `Database` resource. The generated Secret is reflected into `aiml` for the proxy |
 | `externalsecret.yaml` | `ExternalSecret` that materializes `LITELLM_MASTER_KEY` for the router as the `litellm-master-key` Secret, synced hourly from OpenBao |
@@ -152,11 +152,24 @@ kubectl get secret litellm-ui-credentials -n aiml \
 
 ## Teams & virtual keys
 
-`team.yaml` defines a `scum` team (`tyler` as admin; `dan`/`james` as
-members) and `virtualkeys.yaml` mints one `LiteLLMVirtualKey` per member,
-scoped to that team. Each key lands in its own Secret
-(`llm-router-key-<name>`, key `key`) minted live through the proxy's admin
-API — that's why this only works under `applyMode: api`. Fetch a key with:
+`team.yaml` defines a `scum` team and `virtualkeys.yaml` mints one
+`LiteLLMVirtualKey` per member, scoped to that team. Each key lands in its
+own Secret (`llm-router-key-<name>`, key `key`) minted live through the
+proxy's admin API — that's why this only works under `applyMode: api`.
+Members and virtual-key `userID`s must be the user's **SSO identity** (e.g.
+`danmanners`, `James-DeLorenzo`, `coolguy1771`, `rwaltr`) — plain display
+names (`dan`, `james`) do not resolve to a billed user and will bounce the
+key-mint/team-add reconcile with a 400.
+
+**Free-tier limits (no `LITELLM_LICENSE`):** the free tier allows 5 billable
+users — 6 or more and SSO is blocked with "You must be a LiteLLM Enterprise
+user to use SSO for more than 5 users". Keep the count at 5 or fewer
+(default_user_id + up to 4 SSO identities), and treat team-level
+`role: admin` members and extra SSO users as blocked until you add a
+LiteLLM Enterprise license. Admin-level rights come from OIDC group mapping
+(`llm-admin` -> `proxy_admin`), not from team roles — team-level admin
+assignment is a premium feature and the operator reconcile fails for
+`role: admin`. Fetch a key with:
 
 ```bash
 kubectl get secret llm-router-key-dan -n aiml \
@@ -164,9 +177,10 @@ kubectl get secret llm-router-key-dan -n aiml \
 ```
 
 Add a new person by appending to both `spec.members` in `team.yaml` and a new
-`LiteLLMVirtualKey` block in `virtualkeys.yaml` (`userID` matching the member,
-`teamID: scum`). Neither key currently sets `maxBudget`/`tpmLimit`/`rpmLimit`
-— add those per-key or at the team level if spend needs capping.
+`LiteLLMVirtualKey` block in `virtualkeys.yaml` (`userID` = the SSO identity,
+`teamID: scum`, `role: user` — team admins are blocked on the free tier).
+Neither key currently sets `maxBudget`/`tpmLimit`/`rpmLimit` — add those
+per-key or at the team level if spend needs capping.
 
 ## Admin UI SSO (Authentik)
 
