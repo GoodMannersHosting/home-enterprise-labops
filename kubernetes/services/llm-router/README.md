@@ -110,7 +110,11 @@ connection:
   `/chat/completions` and `/embeddings` requests (same model, messages,
   params) are served from Valkey instead of re-hitting the backend
   `llama-server`. Keys live under the `litellm.cache` namespace with a 1h TTL
-  (`cache_params.ttl`). Verify it's live with:
+  (`cache_params.ttl`). `cache_params.exact_cache_scope: team` keeps entries
+  shared across the keys of the `scum` team — since v1.114.0, exact-cache
+  entries are kept per caller by default, which would otherwise split
+  identical requests across the four team keys and drop hits. Verify it's
+  live with:
   ```bash
   curl -s https://llm.cloud.danmanners.com/cache/ping \
     -H "Authorization: Bearer $LITELLM_MASTER_KEY"

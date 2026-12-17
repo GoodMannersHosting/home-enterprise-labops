@@ -5,7 +5,7 @@ metadata:
   name: router
   namespace: aiml
 spec:
-  image: ghcr.io/berriai/litellm:lts@sha256:c560d317136880ea92d62334d4367ab10955b1af189dd3ea24f6551290b1d6c1
+  image: ghcr.io/berriai/litellm:v1.114.0@sha256:083269b7619034e75be8fbbd04aa05abadcdd509cc48b786338bd81bf5754ab4
   # No modelSelector: adopts every LiteLLMModel in aiml.
   applyMode: api # models push to the live admin API (DB-backed); needed for
   # the webui and for LiteLLMVirtualKey/LiteLLMTeam to mint keys through it.
@@ -26,6 +26,10 @@ spec:
       type: redis
       namespace: "litellm.cache"
       ttl: 3600 # seconds; exact-match response cache
+      # v1.108.32+: exact-cache entries are kept per caller by default, which splits
+      # identical requests across keys and drops hits. All keys live in the one
+      # "scum" team, so share entries per team instead.
+      exact_cache_scope: team
       # No host/port here: REDIS_CLUSTER_NODES below makes litellm build a
       # cluster-aware client for every Redis use (see env), and that takes
       # precedence over host/port regardless.
