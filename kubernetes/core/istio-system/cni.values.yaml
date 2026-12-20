@@ -1,1 +1,12 @@
 profile: ambient
+
+# Experimental, opt-in workaround for ambient health probes under Cilium
+# BPF host-routing ("Cilium 1.20 + netkit + bpf.masquerade"). Ambient health
+# probes are SNAT'd to 169.254.7.127; Cilium's BPF host-routing path bypasses
+# host netfilter on the probe-reply path, so replies never reach host
+# conntrack to undo the SNAT and probes fail. The option installs an exact
+# local /32 route for the probe SNAT address so replies pass to the host
+# stack. See https://github.com/istio/istio/issues/52208 and the release
+# note "ambient-probe-local-route" in istio 1.31.x.
+env:
+  AMBIENT_ENABLE_HOST_PROBE_LOCAL_ROUTE: "true"
