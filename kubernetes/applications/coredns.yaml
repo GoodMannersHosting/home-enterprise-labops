@@ -6,7 +6,7 @@ metadata:
   name: coredns
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.47.1
+    chartVersion: &chartVersion 1.50.10
 spec:
   destination:
     namespace: kube-system
