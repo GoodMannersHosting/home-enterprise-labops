@@ -6,7 +6,7 @@ metadata:
   name: kubelet-csr-approver
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.2.15
+    chartVersion: &chartVersion 1.2.16
 spec:
   destination:
     namespace: kube-system
