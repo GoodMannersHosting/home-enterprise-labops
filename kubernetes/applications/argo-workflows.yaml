@@ -6,7 +6,7 @@ metadata:
   name: argo-workflows
   namespace: argocd
   labels:
-    chartVersion: &chartVersion "2.0.18"
+    chartVersion: &chartVersion "2.0.22"
 spec:
   destination:
     namespace: argo
