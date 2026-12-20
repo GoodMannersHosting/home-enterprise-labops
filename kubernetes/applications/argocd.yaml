@@ -6,7 +6,7 @@ metadata:
   name: argocd
   namespace: argocd
   labels:
-    chartVersion: &chartVersion "10.18.0"
+    chartVersion: &chartVersion "10.20.12"
 spec:
   destination:
     namespace: argocd
