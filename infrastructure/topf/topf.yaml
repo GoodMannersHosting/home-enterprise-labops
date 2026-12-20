@@ -26,11 +26,15 @@ nodes:
     role: worker
     secureboot: true
     schematicId: "@schematics/intellectual.yaml"
-  - host: rampage.homelab.danmanners.com
-    ip: 172.21.0.18
-    role: control-plane
-    secureboot: true
-    schematicId: "@schematics/amd.yaml"
+  # rampage.homelab.danmanners.com is permanently down (172.21.0.18): multiple
+  # attempts to reach its Talos API time out, and it is absent from the cluster.
+  # Leaving its node files under node/ intact for the record; a new 3rd control
+  # plane will replace it soon.
+  # - host: rampage.homelab.danmanners.com
+  #   ip: 172.21.0.18
+  #   role: control-plane
+  #   secureboot: true
+  #   schematicId: "@schematics/amd.yaml"
   - host: publicforum.homelab.danmanners.com
     ip: 172.21.0.11
     role: worker
