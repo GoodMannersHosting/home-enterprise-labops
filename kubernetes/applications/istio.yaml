@@ -36,32 +36,42 @@ spec:
     - repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
       targetRevision: main
       ref: values
-    - &istioHelm
-      repoURL: https://istio-release.storage.googleapis.com/charts
-      name: &ib base
-      chart: *ib
-      targetRevision: *chartVersion
+    - # Charts are vendored from the official istio-1.31.6 release bundle
+      # (the upstream istio-release chart repo is returning 403 Forbidden);
+      # see kubernetes/core/istio-system/charts/README.md.
+      repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
+      targetRevision: main
+      path: kubernetes/core/istio-system/charts/base
+      name: base
+      chart: base
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/istio-base.values.yaml
-    - <<: *istioHelm
-      name: &id istiod
-      chart: *id
+    - repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
+      targetRevision: main
+      path: kubernetes/core/istio-system/charts/istiod
+      name: istiod
+      chart: istiod
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/istiod.values.yaml
-    - <<: *istioHelm
-      name: &cni cni
-      chart: *cni
+    - repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
+      targetRevision: main
+      path: kubernetes/core/istio-system/charts/cni
+      name: cni
+      chart: cni
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/cni.values.yaml
-    - <<: *istioHelm
-      name: &izt ztunnel
-      chart: *izt
+    - repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
+      targetRevision: main
+      path: kubernetes/core/istio-system/charts/ztunnel
+      name: ztunnel
+      chart: ztunnel
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/ztunnel.values.yaml
+
   syncPolicy:
     automated:
       prune: true
