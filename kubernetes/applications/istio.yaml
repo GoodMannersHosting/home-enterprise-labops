@@ -43,7 +43,6 @@ spec:
       targetRevision: main
       path: kubernetes/core/istio-system/charts/base
       name: base
-      chart: base
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/istio-base.values.yaml
@@ -51,7 +50,6 @@ spec:
       targetRevision: main
       path: kubernetes/core/istio-system/charts/istiod
       name: istiod
-      chart: istiod
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/istiod.values.yaml
@@ -59,7 +57,6 @@ spec:
       targetRevision: main
       path: kubernetes/core/istio-system/charts/cni
       name: cni
-      chart: cni
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/cni.values.yaml
@@ -67,7 +64,6 @@ spec:
       targetRevision: main
       path: kubernetes/core/istio-system/charts/ztunnel
       name: ztunnel
-      chart: ztunnel
       helm:
         valueFiles:
           - $values/kubernetes/core/istio-system/ztunnel.values.yaml
