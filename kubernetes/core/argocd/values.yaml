@@ -1,4 +1,12 @@
 global:
+  # Pin every Argo CD component (server, controller, repo-server, applicationSet,
+  # redis-secret-init, dex-init, ...) to the same image tag. The chart ships the
+  # appVersion v3.6.6, but v3.6.7 (GHSA patches, 2026-12-15) exists on
+  # quay.io/argoproj/argocd and is not bundled in any chart release yet — so we
+  # override the tag explicitly. Remove this block once the chart ships v3.6.7
+  # (check the appVersion in the next chart release).
+  image:
+    tag: v3.6.7
   domain: &url argocd.cloud.danmanners.com
   hostAliases:
     - ip: "172.31.0.10"
