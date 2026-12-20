@@ -3,11 +3,7 @@ bandwidthManager:
   enabled: true
   bbr: true
 bpf:
-  # Cilium 1.20 requires netkit to run with BPF masquerade ("netkit devices require BPF masquerade"),
-  # but eBPF masquerade is unsupported with Istio ambient (breaks health probes /
-  # SNAT for traffic proxied through ztunnel with a spoofed source IP);
-  # keep iptables-based masquerade and the default veth datapath instead.
-  datapathMode: veth
+  datapathMode: netkit
   # eBPF masquerade is unsupported with Istio ambient (breaks health probes /
   # SNAT for traffic proxied through ztunnel with a spoofed source IP);
   # falls back to Cilium's iptables-based masquerade instead.
