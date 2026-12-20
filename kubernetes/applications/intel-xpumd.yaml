@@ -6,7 +6,7 @@ metadata:
   name: intel-xpumd
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 2.2.0
+    chartVersion: &chartVersion 2.4.0
 spec:
   destination:
     namespace: intel-xpu
