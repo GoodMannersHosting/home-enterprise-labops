@@ -6,7 +6,7 @@ metadata:
   name: reflector
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 10.0.65
+    chartVersion: &chartVersion 10.0.81
 spec:
   destination:
     namespace: kube-system
