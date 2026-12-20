@@ -24,3 +24,6 @@ spec:
     supportsVision: false
     extra:
       model_family: gpt-oss-20b
+      # gpt-oss carries reasoning_effort (default "medium") and a thinking
+      # channel in its chat template.
+      supports_reasoning: true

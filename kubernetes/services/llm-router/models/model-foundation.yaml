@@ -23,3 +23,5 @@ spec:
     extra:
       model_family: Apple Foundation Models
       serving_engine: Apple Foundation Models framework
+      # Tiny on-device instruct model; no thinking channel in its template.
+      supports_reasoning: false
