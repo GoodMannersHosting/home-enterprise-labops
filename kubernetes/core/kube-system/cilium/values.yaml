@@ -4,10 +4,11 @@ bandwidthManager:
   bbr: true
 bpf:
   datapathMode: netkit
-  # eBPF masquerade is unsupported with Istio ambient (breaks health probes /
-  # SNAT for traffic proxied through ztunnel with a spoofed source IP);
-  # falls back to Cilium's iptables-based masquerade instead.
-  masquerade: false
+  # 1.20 requires netkit to run with BPF masquerade. Istio ambient is now
+  # compatible via the AMBIENT_ENABLE_HOST_PROBE_LOCAL_ROUTE workaround
+  # (see kubernetes/core/istio-system/cni.values.yaml + istio 1.31.6),
+  # which routes kubelet probe replies to the host stack.
+  masquerade: true
   preallocateMaps: true
 bpfClockProbe: true
 bgpControlPlane:
