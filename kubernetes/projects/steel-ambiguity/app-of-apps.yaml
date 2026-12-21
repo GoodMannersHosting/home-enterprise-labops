@@ -13,4 +13,7 @@ spec:
     - repoURL: https://github.com/GoodMannersHosting/home-enterprise-education.git
       targetRevision: main
       path: steel-ambiguity/applications
-      directory: {} # We don't want to dive into the disabled directory, so recurse will not be set.
+      # Directory source, auto-detected. Default behaviour is root-of-path
+      # only — subdirectories in the education repo (e.g. disabled/) are never
+      # rendered. Explicitly setting `directory: {}` adds nothing and leaves a
+      # phantom diff between the live and desired manifests.
