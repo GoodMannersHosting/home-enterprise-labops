@@ -6,7 +6,7 @@ metadata:
   name: ollama
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 16.6.0
+    chartVersion: &chartVersion 19.3.0
 spec:
   ignoreDifferences:
       # Necessary after updating the volume name in the values.yaml file
