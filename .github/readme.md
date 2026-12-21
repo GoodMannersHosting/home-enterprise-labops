@@ -44,7 +44,7 @@ Here's the status of what's deployed and functioning:
 | [Cert-Manager](https://cert-manager.io/) | ✅ Working |
 | [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets) | ✅ Working |
 | [External Secrets Operator](https://github.com/external-secrets/external-secrets) | ✅ Working |
-| [Keycloak](https://www.keycloak.org/) | ✅ Working |
+| [Authentik](https://www.authentik.io/) | ✅ Working |
 
 ### Storage & Data
 
