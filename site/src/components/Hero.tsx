@@ -9,7 +9,7 @@ const chips = [
   "TOPF",
   "Harbor",
   "OpenBao",
-  "PowerDNS",
+  "Authentik",
 ];
 
 export function Hero() {

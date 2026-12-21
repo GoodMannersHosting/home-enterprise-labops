@@ -46,7 +46,8 @@ export const categories: Category[] = [
       { name: "Cert-Manager", url: "https://cert-manager.io/", status: "working" },
       { name: "Sealed Secrets", url: "https://github.com/bitnami-labs/sealed-secrets", status: "working" },
       { name: "External Secrets Operator", url: "https://github.com/external-secrets/external-secrets", status: "working" },
-      { name: "Keycloak", url: "https://www.keycloak.org/", status: "working" },
+      { name: "Authentik", url: "https://goauthentik.io/", status: "working" },
+      { name: "Validating Admission Policies", url: "https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/", status: "working" },
     ],
   },
   {
@@ -61,7 +62,7 @@ export const categories: Category[] = [
     items: [
       { name: "Prometheus Operator", url: "https://github.com/prometheus-operator/prometheus-operator", status: "working" },
       { name: "Alloy", url: "https://grafana.com/oss/alloy/", status: "working" },
-      { name: "Gatus", url: "https://gatus.io/", status: "in-progress" },
+      { name: "Gatus", url: "https://gatus.io/", status: "working" },
     ],
   },
   {
@@ -79,21 +80,22 @@ export const categories: Category[] = [
     items: [
       { name: "Harbor", url: "https://goharbor.io/", status: "working" },
       { name: "Argo Workflows", url: "https://argoproj.github.io/workflows/", status: "working" },
+      { name: "Terrakube", url: "https://terrakube.com/", status: "working" },
+      { name: "Forgejo", url: "https://forgejo.org/", status: "working" },
+      { name: "Fission", url: "https://fission.io/", status: "working" },
       { name: "Valheim Server", status: "working" },
     ],
   },
   {
     title: "In Progress",
     items: [
-      { name: "Validating Admission Policies", status: "in-progress" },
-      { name: "Fission", url: "https://fission.io/", status: "in-progress" },
+      { name: "OpenTelemetry", url: "https://opentelemetry.io/", status: "in-progress" },
     ],
   },
   {
     title: "Not Started",
     items: [
       { name: "Mutating Admission Webhooks", url: "https://kubernetes.io/docs/reference/access-authn-authz/mutating-admission-policy/", status: "not-started" },
-      { name: "OpenTelemetry", url: "https://opentelemetry.io/", status: "in-progress" },
     ],
   },
 ];
