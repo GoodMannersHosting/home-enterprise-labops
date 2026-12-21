@@ -15,8 +15,8 @@ spec:
     # from the bound one, causing serverSideDiff to fail. We ignore the whole
     # PVC spec — the live volume is never re-created.
     - kind: PersistentVolumeClaim
-      jsonPointers:
-        - /spec
+      jqPathExpressions:
+        - .spec
   destination:
     namespace: gaming
     server: https://kubernetes.default.svc
