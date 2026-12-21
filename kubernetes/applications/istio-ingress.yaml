@@ -13,7 +13,7 @@ spec:
     server: https://kubernetes.default.svc
   project: default
   sources:
-    - repoURL: https://istio-release.storage.googleapis.com/charts
+    - repoURL: https://blob.istio.io/istio-release/charts
       name: &gw gateway
       chart: *gw
       targetRevision: *chartVersion
