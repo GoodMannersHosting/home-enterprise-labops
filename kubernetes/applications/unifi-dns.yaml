@@ -8,7 +8,7 @@ metadata:
   name: unifi-dns
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.22.0
+    chartVersion: &chartVersion 1.24.0
 spec:
   destination:
     namespace: kube-system
