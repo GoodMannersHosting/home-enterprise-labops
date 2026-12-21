@@ -14,7 +14,7 @@ spec:
       # volume/pv to avoid data loss.
     - kind: PersistentVolumeClaim
       jsonPointers:
-        - /spec/volumeName
+        - /spec
   destination:
     namespace: aiml
     server: https://kubernetes.default.svc
