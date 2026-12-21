@@ -14,7 +14,7 @@ metadata:
   name: valkey-operator
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 0.6.0
+    chartVersion: &chartVersion 0.10.1
 spec:
   destination:
     namespace: valkey-operator-system
