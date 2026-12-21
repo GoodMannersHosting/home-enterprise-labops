@@ -6,7 +6,7 @@ metadata:
   name: nvdp
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 0.20.1
+    chartVersion: &chartVersion 0.20.2
 spec:
   destination:
     namespace: nvidia-device-plugin
