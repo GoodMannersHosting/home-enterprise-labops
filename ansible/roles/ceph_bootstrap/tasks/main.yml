@@ -1,0 +1,124 @@
+---
+- name: Check whether this host is already bootstrapped
+  ansible.builtin.stat:
+    path: /etc/ceph/ceph.client.admin.keyring
+  register: ceph_bootstrap_keyring
+
+- name: Generate the cephadm orchestration SSH key
+  community.crypto.openssh_keypair:
+    path: "{{ ceph_bootstrap_ssh_key }}"
+    type: ed25519
+    comment: "cephadm@{{ inventory_hostname }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Read the cephadm public key
+  ansible.builtin.slurp:
+    src: "{{ ceph_bootstrap_ssh_key }}.pub"
+  register: ceph_bootstrap_pubkey
+
+- name: Authorize the cephadm key on every Ceph host, only from Ceph host addresses
+  ansible.posix.authorized_key:
+    user: "{{ ceph_bootstrap_ssh_user }}"
+    key: "{{ ceph_bootstrap_pubkey.content | b64decode | trim }}"
+    key_options: >-
+      from="{{ groups['ceph'] | map('extract', hostvars, 'ansible_host') | join(',') }}"
+    state: present
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['ceph'] }}"
+
+- name: Render the initial Ceph configuration
+  ansible.builtin.template:
+    src: ceph-initial.conf.j2
+    dest: "{{ ceph_bootstrap_conf }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Bootstrap the cluster
+  when: not ceph_bootstrap_keyring.stat.exists
+  block:
+    - name: Create the local secrets directory
+      ansible.builtin.file:
+        path: "{{ ceph_bootstrap_secrets_dir }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+
+    - name: Run cephadm bootstrap
+      ceph.automation.cephadm_bootstrap:
+        image: "{{ ceph_image }}"
+        mon_ip: "{{ ansible_host }}"
+        cluster_network: "{{ ceph_cluster_network or omit }}"
+        config: "{{ ceph_bootstrap_conf }}"
+        ssh_user: "{{ ceph_bootstrap_ssh_user }}"
+        ssh_private_key: "{{ ceph_bootstrap_ssh_key }}"
+        ssh_public_key: "{{ ceph_bootstrap_ssh_key }}.pub"
+        initial_dashboard_user: "{{ ceph_dashboard_user }}"
+        initial_dashboard_password: >-
+          {{ lookup('ansible.builtin.password', ceph_bootstrap_dashboard_password_file,
+                    chars=['ascii_letters', 'digits'], length=32) }}
+        log_to_file: true
+      async: 1800
+      poll: 15
+
+- name: Add every host with its labels
+  ceph.automation.ceph_orch_host:
+    name: "{{ item }}"
+    address: "{{ hostvars[item].ansible_host }}"
+    labels: "{{ hostvars[item].ceph_host_labels }}"
+  loop: "{{ groups['ceph'] }}"
+
+- name: Place monitors and managers by label
+  ceph.automation.ceph_orch_apply:
+    spec: "{{ item | to_nice_yaml }}"
+  loop:
+    - service_type: mon
+      placement:
+        label: mon
+    - service_type: mgr
+      placement:
+        label: mgr
+        count: "{{ ceph_mgr_count | int }}"
+  loop_control:
+    label: "{{ item.service_type }}"
+
+- name: Wait for every host to join the orchestrator
+  ansible.builtin.command: ceph orch host ls --format json
+  register: ceph_bootstrap_hosts
+  changed_when: false
+  when: not ansible_check_mode
+  retries: 30
+  delay: 10
+  until: >-
+    ceph_bootstrap_hosts.rc == 0 and
+    (ceph_bootstrap_hosts.stdout | from_json | map(attribute='hostname') | sort) == (groups['ceph'] | sort)
+
+- name: Wait for a full monitor quorum
+  ansible.builtin.command: ceph quorum_status --format json
+  register: ceph_bootstrap_quorum
+  changed_when: false
+  when: not ansible_check_mode
+  retries: 60
+  delay: 10
+  until: >-
+    ceph_bootstrap_quorum.rc == 0 and
+    (ceph_bootstrap_quorum.stdout | from_json).quorum_names | length ==
+    (groups['ceph'] | map('extract', hostvars, 'ceph_host_labels') | select('contains', 'mon') | list | length)
+
+- name: Enforce hardened global settings
+  ceph.automation.ceph_config:
+    action: set
+    who: global
+    option: "{{ item.key }}"
+    value: "{{ item.value }}"
+  loop: "{{ ceph_bootstrap_global_config | dict2items }}"
+
+- name: Enable device health monitoring
+  ceph.automation.ceph_config:
+    action: set
+    who: mgr
+    option: mgr/devicehealth/enable_monitoring
+    value: "true"

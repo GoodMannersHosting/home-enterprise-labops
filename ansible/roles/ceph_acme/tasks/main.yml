@@ -1,0 +1,104 @@
+---
+- name: Require certificate names
+  ansible.builtin.assert:
+    that:
+      - ceph_acme_certificates | map(attribute='domains') | flatten | select | list | length
+        == ceph_acme_certificates | map(attribute='domains') | flatten | list | length
+    fail_msg: Set ceph_mgmt_fqdn and ceph_rgw_fqdn before requesting certificates.
+    quiet: true
+
+- name: Install certbot, its RFC 2136 plugin, and openssl
+  ansible.builtin.dnf:
+    name:
+      - certbot
+      - python3-certbot-dns-rfc2136
+      - openssl
+    state: present
+
+- name: Resolve the DNS update server
+  ansible.builtin.command: getent ahostsv4 {{ ceph_acme_dns_server }}
+  register: ceph_acme_dns_lookup
+  changed_when: false
+  check_mode: false
+
+- name: Record the DNS update server address
+  ansible.builtin.set_fact:
+    ceph_acme_dns_ip: "{{ ceph_acme_dns_lookup.stdout_lines | first | split | first }}"
+
+- name: Look for existing TSIG credentials
+  ansible.builtin.stat:
+    path: "{{ ceph_acme_credentials }}"
+  register: ceph_acme_credentials_file
+
+- name: Require the TSIG secret
+  ansible.builtin.assert:
+    that:
+      - ceph_acme_tsig_secret | length > 0 or ceph_acme_credentials_file.stat.exists
+    fail_msg: Export CEPH_ACME_TSIG_SECRET (PowerDNS TSIG key '{{ ceph_acme_tsig_name }}').
+    quiet: true
+
+- name: Write the TSIG credentials
+  ansible.builtin.template:
+    src: ceph-rfc2136.ini.j2
+    dest: "{{ ceph_acme_credentials }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: ceph_acme_tsig_secret | length > 0
+  no_log: true
+
+- name: Map certificates to cephadm consumers
+  ansible.builtin.template:
+    src: ceph-certmgr.map.j2
+    dest: "{{ ceph_acme_map }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the certbot deploy hook directory
+  ansible.builtin.file:
+    path: "{{ ceph_acme_hook | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the certmgr deploy hook
+  ansible.builtin.copy:
+    src: ceph-certmgr-deploy-hook
+    dest: "{{ ceph_acme_hook }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Issue or keep certificates
+  ansible.builtin.command:
+    argv: >-
+      {{ ['certbot', 'certonly', '--non-interactive', '--agree-tos', '--register-unsafely-without-email',
+          '--server', ceph_acme_server,
+          '--dns-rfc2136', '--dns-rfc2136-credentials', ceph_acme_credentials,
+          '--dns-rfc2136-propagation-seconds', ceph_acme_propagation_seconds | string,
+          '--key-type', 'ecdsa', '--keep-until-expiring',
+          '--cert-name', item.name]
+         + (item.domains | map('regex_replace', '^', '-d ') | map('split', ' ') | flatten) }}
+  loop: "{{ ceph_acme_certificates }}"
+  loop_control:
+    label: "{{ item.name }}: {{ item.domains | join(', ') }}"
+  register: ceph_acme_issue
+  changed_when: "'Successfully received certificate' in ceph_acme_issue.stdout"
+
+- name: Push certificates into cephadm certmgr
+  ansible.builtin.command: "{{ ceph_acme_hook }}"
+  environment:
+    RENEWED_LINEAGE: /etc/letsencrypt/live/{{ item.name }}
+  loop: "{{ ceph_acme_certificates }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: ceph_acme_push
+  changed_when: "' unchanged' not in ceph_acme_push.stdout"
+
+- name: Enable automatic renewal
+  ansible.builtin.systemd_service:
+    name: certbot-renew.timer
+    enabled: true
+    state: started

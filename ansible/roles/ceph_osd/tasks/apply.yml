@@ -1,0 +1,55 @@
+---
+- name: Zap devices that are in use but hold no Ceph OSD
+  when: ceph_osd_zap | bool
+  block:
+    - name: Read the orchestrator device inventory
+      ansible.builtin.command: ceph orch device ls --refresh --format json
+      register: ceph_osd_inventory
+      changed_when: false
+
+    - name: Select devices to zap
+      ansible.builtin.set_fact:
+        ceph_osd_zap_targets: >-
+          {%- set out = [] -%}
+          {%- for node in ceph_osd_inventory.stdout | from_json -%}
+          {%- for dev in node.devices -%}
+          {%- if dev.path in (hostvars[node.name].ceph_osd_real_paths | default([]))
+                and not dev.available
+                and (dev.lvs | default([]) | selectattr('osd_id', 'defined') | list | length == 0) -%}
+          {%- set _ = out.append([node.name, dev.path]) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Zap selected devices
+      ansible.builtin.command:
+        argv: [ceph, orch, device, zap, "{{ item.0 }}", "{{ item.1 }}", --force]
+      loop: "{{ ceph_osd_zap_targets }}"
+      changed_when: true
+
+- name: Apply one OSD specification per host
+  ceph.automation.ceph_orch_apply:
+    spec: |
+      service_type: osd
+      service_id: {{ item }}
+      placement:
+        hosts:
+          - {{ item }}
+      spec:
+        objectstore: bluestore
+        encrypted: {{ ceph_osd_encrypted | bool | lower }}
+        data_devices:
+          paths: {{ hostvars[item].ceph_osd_devices | to_json }}
+  loop: "{{ groups['ceph'] | map('extract', hostvars) | selectattr('ceph_osd_devices') | map(attribute='inventory_hostname') | list }}"
+
+- name: Wait for all requested OSDs to come up
+  ansible.builtin.command: ceph osd stat --format json
+  register: ceph_osd_stat
+  changed_when: false
+  when: not ansible_check_mode
+  retries: 60
+  delay: 20
+  until: >-
+    (ceph_osd_stat.stdout | from_json).num_up_osds >=
+    (groups['ceph'] | map('extract', hostvars, 'ceph_osd_devices') | map('length') | sum)

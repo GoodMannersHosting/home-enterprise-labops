@@ -1,0 +1,4 @@
+---
+- name: Redeploy oauth2-proxy
+  ansible.builtin.command: ceph orch redeploy oauth2-proxy
+  changed_when: true

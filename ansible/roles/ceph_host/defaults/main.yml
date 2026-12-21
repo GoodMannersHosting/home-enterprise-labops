@@ -1,0 +1,38 @@
+---
+ceph_host_repo_base: "https://download.ceph.com/rpm-{{ ceph_version }}/el{{ ansible_facts['distribution_major_version'] }}"
+ceph_host_repo_gpgkey: https://download.ceph.com/keys/release.asc
+ceph_host_repo_gpg_fingerprint: 08B73419AC32B4E966C1A330E84AC2C0460F3994
+ceph_host_packages:
+  - "cephadm-{{ ceph_version }}"
+  - "ceph-common-{{ ceph_version }}"
+  - podman
+  - lvm2
+  - chrony
+  - python3
+  - python3-pyyaml
+ceph_host_epel_gpgkey: "https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-{{ ansible_facts['distribution_major_version'] }}"
+ceph_host_epel_gpg_fingerprint: 7D8D15CBFC4E62688591FB2633D98517E37ED158
+ceph_host_epel_packages:
+  - abseil-cpp
+  - certbot
+  - gperftools-libs
+  - libarrow
+  - libarrow-doc
+  - liboath
+  - liborc2
+  - libpmem
+  - libpmemobj
+  - libunwind
+  - parquet-libs
+  - re2
+  - thrift
+  - python3-acme
+  - python3-certbot
+  - python3-certbot-dns-rfc2136
+  - python3-configargparse
+  - python3-josepy
+  - python-josepy-doc
+  - python3-parsedatetime
+  - python3-pyOpenSSL
+  - python3-pyrfc3339
+  - python3-pytz

@@ -1,0 +1,122 @@
+---
+- name: Look for an existing client secret
+  ansible.builtin.stat:
+    path: "{{ ceph_alloy_secret_file }}"
+  register: ceph_alloy_secret_stat
+
+- name: Require the observability client credentials
+  ansible.builtin.assert:
+    that:
+      - ceph_alloy_client_id | length > 0
+      - ceph_alloy_client_secret | length > 0 or ceph_alloy_secret_stat.stat.exists
+    fail_msg: >-
+      Export CEPH_ALLOY_CLIENT_ID and CEPH_ALLOY_CLIENT_SECRET
+      (OpenBao dan/monitoring/observability-m2m) before running.
+    quiet: true
+
+- name: Import the Grafana signing key
+  ansible.builtin.rpm_key:
+    key: "{{ ceph_alloy_repo_gpgkey }}"
+    fingerprint: "{{ ceph_alloy_repo_gpg_fingerprint }}"
+    state: present
+
+- name: Configure the Grafana repository limited to Alloy
+  ansible.builtin.yum_repository:
+    name: grafana-alloy
+    description: Grafana Alloy
+    baseurl: "{{ ceph_alloy_repo_url }}"
+    gpgcheck: true
+    repo_gpgcheck: true
+    gpgkey: "{{ ceph_alloy_repo_gpgkey }}"
+    includepkgs: "{{ ceph_alloy_package }}"
+    enabled: true
+    sslverify: true
+    file: grafana-alloy
+
+- name: Install Alloy
+  ansible.builtin.dnf:
+    name: "{{ ceph_alloy_package }}"
+    state: present
+
+- name: Let Alloy read the systemd journal
+  ansible.builtin.user:
+    name: alloy
+    groups: systemd-journal
+    append: true
+  notify: Restart alloy
+
+- name: Write the observability client secret
+  ansible.builtin.copy:
+    content: "{{ ceph_alloy_client_secret }}"
+    dest: "{{ ceph_alloy_secret_file }}"
+    owner: root
+    group: alloy
+    mode: "0640"
+  when: ceph_alloy_client_secret | length > 0
+  no_log: true
+  notify: Restart alloy
+
+- name: Read the cephadm root CA
+  ansible.builtin.command: ceph orch certmgr cert get cephadm_root_ca_cert
+  register: ceph_alloy_ceph_ca
+  changed_when: false
+  check_mode: false
+
+- name: Install the cephadm root CA for exporter scrapes
+  ansible.builtin.copy:
+    content: "{{ ceph_alloy_ceph_ca.stdout }}\n"
+    dest: "{{ ceph_alloy_ceph_ca_file }}"
+    owner: root
+    group: alloy
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Configure the Alloy service arguments
+  ansible.builtin.template:
+    src: alloy.sysconfig.j2
+    dest: /etc/sysconfig/alloy
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Write the Alloy pipeline
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: "{{ ceph_alloy_config_dir }}/config.alloy"
+    owner: root
+    group: alloy
+    mode: "0640"
+    validate: /usr/bin/alloy fmt %s
+  notify: Restart alloy
+
+- name: Start Alloy
+  ansible.builtin.systemd_service:
+    name: alloy
+    enabled: true
+    state: started
+
+- name: Apply pending Alloy changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Alloy to report ready
+  ansible.builtin.uri:
+    url: "http://{{ ceph_alloy_listen_address }}/-/ready"
+    status_code: 200
+  register: ceph_alloy_ready
+  retries: 12
+  delay: 5
+  until: ceph_alloy_ready.status == 200
+  when: not ansible_check_mode
+
+- name: Wait for samples and log lines to reach Mimir and Loki
+  ansible.builtin.uri:
+    url: "http://{{ ceph_alloy_listen_address }}/metrics"
+    return_content: true
+  register: ceph_alloy_metrics
+  retries: 18
+  delay: 10
+  until: >-
+    ceph_alloy_metrics.content is regex('(?m)^prometheus_remote_storage_samples_total\{[^}]*\} [1-9]') and
+    ceph_alloy_metrics.content is regex('(?m)^loki_write_sent_entries_total\{[^}]*\} [1-9]')
+  when: not ansible_check_mode

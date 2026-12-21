@@ -1,0 +1,14 @@
+---
+- name: Report Ceph cluster status
+  hosts: ceph_bootstrap
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Read cluster status
+      ansible.builtin.command: ceph status
+      register: ceph_status
+      changed_when: false
+
+    - name: Show cluster status
+      ansible.builtin.debug:
+        var: ceph_status.stdout_lines

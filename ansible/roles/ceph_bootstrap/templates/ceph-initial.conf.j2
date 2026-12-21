@@ -1,0 +1,8 @@
+[global]
+public_network = {{ ceph_effective_public_network }}
+{% if ceph_cluster_network %}
+cluster_network = {{ ceph_cluster_network }}
+{% endif %}
+{% for key, value in ceph_bootstrap_global_config.items() %}
+{{ key }} = {{ value }}
+{% endfor %}

@@ -1,0 +1,188 @@
+---
+- name: Build the RGW endpoint list
+  ansible.builtin.set_fact:
+    ceph_storage_rgw_endpoints: >-
+      {{ groups['ceph']
+         | map('extract', hostvars)
+         | selectattr('ceph_host_labels', 'contains', 'rgw')
+         | map(attribute='ansible_host')
+         | map('regex_replace', '^(.*)$', 'https://\1:' ~ ceph_rgw_port)
+         | list }}
+
+- name: Create the RGW realm
+  ceph.automation.radosgw_realm:
+    name: "{{ ceph_rgw_realm }}"
+    default: true
+  register: ceph_storage_realm
+
+- name: Create the master zonegroup
+  ceph.automation.radosgw_zonegroup:
+    name: "{{ ceph_rgw_zonegroup }}"
+    realm: "{{ ceph_rgw_realm }}"
+    endpoints: "{{ ceph_storage_rgw_endpoints }}"
+    master: true
+    default: true
+  register: ceph_storage_zonegroup
+
+- name: Create the master zone
+  ceph.automation.radosgw_zone:
+    name: "{{ ceph_rgw_zone }}"
+    realm: "{{ ceph_rgw_realm }}"
+    zonegroup: "{{ ceph_rgw_zonegroup }}"
+    endpoints: "{{ ceph_storage_rgw_endpoints }}"
+    master: true
+    default: true
+  register: ceph_storage_zone
+
+- name: Commit the RGW period
+  ansible.builtin.command: radosgw-admin period update --commit --rgw-realm={{ ceph_rgw_realm }}
+  when: ceph_storage_realm is changed or ceph_storage_zonegroup is changed or ceph_storage_zone is changed
+  changed_when: true
+
+- name: Use cephadm-signed certificates on the RGW daemons
+  ansible.builtin.set_fact:
+    ceph_storage_rgw_cert_source: cephadm-signed
+
+- name: Look for a user-provided RGW certificate left in certmgr
+  ansible.builtin.command: >-
+    ceph orch certmgr cert get rgw_ssl_cert --service-name rgw.{{ ceph_rgw_service_id }} --no-exception-when-missing
+  register: ceph_storage_rgw_stale_cert
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Drop it so cephadm issues hostname-valid certificates for the dashboard
+  ansible.builtin.shell: |
+    set -e
+    ceph orch certmgr cert rm rgw_ssl_cert --service-name rgw.{{ ceph_rgw_service_id }}
+    ceph orch certmgr key rm rgw_ssl_key --service-name rgw.{{ ceph_rgw_service_id }}
+    ceph orch redeploy rgw.{{ ceph_rgw_service_id }}
+  when:
+    - ceph_storage_rgw_cert_source == 'cephadm-signed'
+    - "'BEGIN CERTIFICATE' in ceph_storage_rgw_stale_cert.stdout"
+  changed_when: true
+
+- name: Read the current RGW certificate source
+  ansible.builtin.command: ceph orch ls rgw rgw.{{ ceph_rgw_service_id }} --format json
+  register: ceph_storage_rgw_current
+  changed_when: false
+  check_mode: false
+
+- name: Deploy the RGW service with TLS
+  ceph.automation.ceph_orch_apply:
+    spec: "{{ ceph_storage_rgw_spec | to_nice_yaml }}"
+  vars:
+    ceph_storage_rgw_spec:
+      service_type: rgw
+      service_id: "{{ ceph_rgw_service_id }}"
+      placement:
+        label: rgw
+      spec: >-
+        {{ {
+             'rgw_realm': ceph_rgw_realm,
+             'rgw_zonegroup': ceph_rgw_zonegroup,
+             'rgw_zone': ceph_rgw_zone,
+             'rgw_frontend_port': ceph_rgw_port | int,
+             'ssl': true,
+             'certificate_source': ceph_storage_rgw_cert_source
+           } | combine({'custom_sans': [ceph_rgw_fqdn]} if ceph_rgw_fqdn and ceph_storage_rgw_cert_source == 'cephadm-signed' else {}) }}
+
+- name: Restart RGW when its certificate source changes
+  ansible.builtin.command: ceph orch restart rgw.{{ ceph_rgw_service_id }}
+  when: >-
+    (ceph_storage_rgw_current.stdout | from_json | first | default({})).spec.certificate_source | default('')
+    not in ['', ceph_storage_rgw_cert_source]
+  changed_when: true
+
+- name: Wait for the RGW daemons
+  ansible.builtin.command: ceph orch ls rgw rgw.{{ ceph_rgw_service_id }} --format json
+  register: ceph_storage_rgw_status
+  changed_when: false
+  when: not ansible_check_mode
+  retries: 30
+  delay: 10
+  until: >-
+    ceph_storage_rgw_status.rc == 0 and
+    (ceph_storage_rgw_status.stdout | from_json | first).status.running | default(0) ==
+    ceph_storage_rgw_endpoints | length
+
+- name: Choose the S3 ingress certificate source
+  ansible.builtin.include_role:
+    name: ceph_acme
+    tasks_from: cert_source.yml
+  vars:
+    ceph_acme_lookup:
+      cert_name: ingress_ssl_cert
+      service: "ingress.rgw.{{ ceph_rgw_service_id }}"
+      service_scoped: true
+
+- name: Read the current S3 ingress certificate source
+  ansible.builtin.command: ceph orch ls ingress ingress.rgw.{{ ceph_rgw_service_id }} --format json
+  register: ceph_storage_ingress_current
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Deploy the S3 ingress on the virtual IP
+  ceph.automation.ceph_orch_apply:
+    spec: "{{ ceph_storage_ingress_spec | to_nice_yaml }}"
+  vars:
+    ceph_storage_ingress_spec:
+      service_type: ingress
+      service_id: "rgw.{{ ceph_rgw_service_id }}"
+      placement:
+        hosts: "{{ ceph_rgw_ingress_hosts }}"
+      spec: >-
+        {{ {
+             'backend_service': 'rgw.' ~ ceph_rgw_service_id,
+             'virtual_ip': ceph_rgw_ingress_vip,
+             'frontend_port': ceph_rgw_ingress_port | int,
+             'monitor_port': 1967,
+             'ssl': true,
+             'certificate_source': ceph_acme_cert_source
+           } | combine({'custom_sans': [ceph_rgw_fqdn]} if ceph_acme_cert_source == 'cephadm-signed' else {}) }}
+
+- name: Restart the S3 ingress when its certificate source changes
+  ansible.builtin.command: ceph orch restart ingress.rgw.{{ ceph_rgw_service_id }}
+  when:
+    - ceph_storage_ingress_current.rc == 0
+    - (ceph_storage_ingress_current.stdout | default('[]', true) | trim)[:1] == '['
+    - (ceph_storage_ingress_current.stdout | from_json | first | default({})).spec.certificate_source | default('')
+      not in ['', ceph_acme_cert_source]
+  changed_when: true
+
+- name: Wait for haproxy and keepalived on the ingress hosts
+  ansible.builtin.command: ceph orch ls ingress ingress.rgw.{{ ceph_rgw_service_id }} --format json
+  register: ceph_storage_ingress_status
+  changed_when: false
+  when: not ansible_check_mode
+  retries: 30
+  delay: 10
+  until: >-
+    ceph_storage_ingress_status.rc == 0 and
+    (ceph_storage_ingress_status.stdout | from_json | first).status.running | default(0) ==
+    (ceph_storage_ingress_status.stdout | from_json | first).status.size | default(-1)
+
+- name: Move haproxy to a post-quantum capable image
+  ansible.builtin.include_role:
+    name: ceph_bootstrap
+    tasks_from: container_image.yml
+  vars:
+    ceph_bootstrap_image:
+      key: haproxy
+      service: ingress.rgw.{{ ceph_rgw_service_id }}
+      daemon_type: haproxy
+
+- name: Require hybrid post-quantum TLS on RGW and the S3 ingress
+  ansible.builtin.include_role:
+    name: ceph_bootstrap
+    tasks_from: pq_tls.yml
+  loop:
+    - name: "{{ ceph_rgw_fqdn }}"
+      address: "{{ ceph_rgw_ingress_vip.split('/') | first }}:{{ ceph_rgw_ingress_port }}"
+    - name: "{{ inventory_hostname }}"
+      address: "{{ ansible_facts['default_ipv4'].address }}:{{ ceph_rgw_port }}"
+  loop_control:
+    loop_var: ceph_bootstrap_pq_endpoint
+    label: "{{ ceph_bootstrap_pq_endpoint.address }}"
+  when: not ansible_check_mode

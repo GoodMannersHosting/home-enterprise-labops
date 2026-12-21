@@ -1,0 +1,76 @@
+---
+- name: Create the CephFS volume and its MDS service
+  ceph.automation.ceph_fs_volume:
+    name: "{{ ceph_fs_name }}"
+    initial_placement: "{{ ceph_fs_mds_placement }}"
+    state: present
+
+- name: Wait for an active MDS
+  ansible.builtin.command: ceph fs status {{ ceph_fs_name }} --format json
+  register: ceph_storage_fs_status
+  changed_when: false
+  when: not ansible_check_mode
+  retries: 30
+  delay: 10
+  until: >-
+    ceph_storage_fs_status.rc == 0 and
+    (ceph_storage_fs_status.stdout | from_json).mdsmap | selectattr('state', 'equalto', 'active') | list | length > 0
+
+- name: Enable the CephFS snapshot scheduler
+  ceph.automation.ceph_mgr_module:
+    name: snap_schedule
+    state: enable
+
+- name: Read CephFS snapshot schedules
+  ansible.builtin.command: ceph fs snap-schedule list {{ item.path }} --fs {{ ceph_fs_name }} --format json
+  loop: "{{ ceph_fs_snap_schedules }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: ceph_storage_snap_list
+  changed_when: false
+  check_mode: false
+  retries: 15
+  delay: 4
+  until: ceph_storage_snap_list.rc == 0
+
+- name: Add missing CephFS snapshot schedules
+  ansible.builtin.command: ceph fs snap-schedule add {{ item.item.path }} {{ item.item.interval }} --fs {{ ceph_fs_name }}
+  loop: "{{ ceph_storage_snap_list.results }}"
+  loop_control:
+    label: "{{ item.item.path }} every {{ item.item.interval }}"
+  when: item.item.interval not in ((item.stdout | from_json).schedule | default([]))
+  changed_when: true
+
+- name: Compare CephFS snapshot retention
+  ansible.builtin.set_fact:
+    ceph_storage_snap_retention: >-
+      {{ ceph_storage_snap_retention | default([]) + [{
+           'path': item.item.path,
+           'want': item.item.retention,
+           'want_tokens': item.item.retention | regex_findall('[0-9]+[a-zA-Z]') | sort,
+           'current_tokens': ceph_storage_snap_cur | dict2items | map(attribute='value') | map('string')
+                             | zip(ceph_storage_snap_cur | dict2items | map(attribute='key')) | map('join') | sort,
+         }] }}
+  vars:
+    ceph_storage_snap_cur: "{{ (item.stdout | from_json).retention | default([{}]) | first | default({}, true) }}"
+  loop: "{{ ceph_storage_snap_list.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+- name: Remove outdated CephFS snapshot retention
+  ansible.builtin.command: ceph fs snap-schedule retention remove {{ item.path }} {{ item.current_tokens | join }} --fs {{ ceph_fs_name }}
+  loop: "{{ ceph_storage_snap_retention }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - item.current_tokens | length > 0
+    - item.current_tokens != item.want_tokens
+  changed_when: true
+
+- name: Set CephFS snapshot retention
+  ansible.builtin.command: ceph fs snap-schedule retention add {{ item.path }} {{ item.want }} --fs {{ ceph_fs_name }}
+  loop: "{{ ceph_storage_snap_retention }}"
+  loop_control:
+    label: "{{ item.path }} keep {{ item.want }}"
+  when: item.current_tokens != item.want_tokens
+  changed_when: true

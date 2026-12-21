@@ -1,0 +1,17 @@
+---
+- name: Look for the admin keyring and cluster configuration
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /etc/ceph/ceph.conf
+    - /etc/ceph/ceph.client.admin.keyring
+  register: ceph_bootstrap_cluster_files
+
+- name: Require a bootstrapped cluster
+  ansible.builtin.assert:
+    that:
+      - ceph_bootstrap_cluster_files.results | map(attribute='stat.exists') | min
+    fail_msg: >-
+      {{ inventory_hostname }} has no /etc/ceph/ceph.conf or admin keyring.
+      Run playbooks/ceph/bootstrap.yml first.
+    quiet: true

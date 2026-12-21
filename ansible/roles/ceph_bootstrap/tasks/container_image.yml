@@ -1,0 +1,67 @@
+---
+- name: Point cephadm at the new image for {{ ceph_bootstrap_image.key }}
+  ceph.automation.ceph_config:
+    action: set
+    who: mgr
+    option: mgr/cephadm/container_image_{{ ceph_bootstrap_image.key }}
+    value: "{{ ceph_container_images[ceph_bootstrap_image.key] }}"
+
+- name: Read daemons for {{ ceph_bootstrap_image.daemon_type }}
+  ansible.builtin.command: >-
+    ceph orch ps --service_name {{ ceph_bootstrap_image.service }}
+    --daemon_type {{ ceph_bootstrap_image.daemon_type }} --refresh --format json
+  register: ceph_bootstrap_image_ps
+  changed_when: false
+  check_mode: false
+
+- name: Read the service pin for {{ ceph_bootstrap_image.service }}
+  ansible.builtin.command: ceph orch ls --service_name {{ ceph_bootstrap_image.service }} --format json
+  register: ceph_bootstrap_image_ls
+  changed_when: false
+  check_mode: false
+
+- name: Roll daemons onto the new image for {{ ceph_bootstrap_image.daemon_type }}
+  when:
+    - ceph_bootstrap_image_stale | length > 0
+    - not ansible_check_mode
+  vars:
+    ceph_bootstrap_image_stale: >-
+      {{ ceph_bootstrap_image_ps.stdout | from_json | map(attribute='daemon_name')
+         | difference(ceph_bootstrap_image_ps.stdout | from_json
+                      | selectattr('container_image_name', 'defined')
+                      | selectattr('container_image_name', 'equalto', ceph_container_images[ceph_bootstrap_image.key])
+                      | map(attribute='daemon_name')) }}
+    ceph_bootstrap_image_pinned: "{{ (ceph_bootstrap_image_ls.stdout | from_json | first | default({})).unmanaged | default(false) }}"
+  block:
+    - name: Unpin the service so cephadm runs the redeploy for {{ ceph_bootstrap_image.service }}
+      ansible.builtin.command: ceph orch set-managed {{ ceph_bootstrap_image.service }}
+      when: ceph_bootstrap_image_pinned | bool
+      changed_when: true
+
+    - name: Redeploy daemons still on an old image for {{ ceph_bootstrap_image.daemon_type }}
+      ansible.builtin.command: ceph orch daemon redeploy {{ item }}
+      loop: "{{ ceph_bootstrap_image_stale }}"
+      changed_when: true
+
+    - name: Wait for daemons on the new image for {{ ceph_bootstrap_image.daemon_type }}
+      ansible.builtin.command: >-
+        ceph orch ps --service_name {{ ceph_bootstrap_image.service }}
+        --daemon_type {{ ceph_bootstrap_image.daemon_type }} --refresh --format json
+      register: ceph_bootstrap_image_wait
+      changed_when: false
+      retries: 30
+      delay: 10
+      until: >-
+        ceph_bootstrap_image_wait.rc == 0 and
+        (ceph_bootstrap_image_wait.stdout | from_json | length) > 0 and
+        (ceph_bootstrap_image_wait.stdout | from_json
+         | selectattr('container_image_name', 'defined')
+         | selectattr('container_image_name', 'equalto', ceph_container_images[ceph_bootstrap_image.key])
+         | selectattr('status_desc', 'defined')
+         | selectattr('status_desc', 'equalto', 'running')
+         | list | length) == (ceph_bootstrap_image_wait.stdout | from_json | length)
+  always:
+    - name: Re-pin the service for {{ ceph_bootstrap_image.service }}
+      ansible.builtin.command: ceph orch set-unmanaged {{ ceph_bootstrap_image.service }}
+      when: ceph_bootstrap_image_pinned | bool
+      changed_when: true

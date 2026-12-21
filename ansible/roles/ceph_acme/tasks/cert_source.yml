@@ -1,0 +1,14 @@
+---
+- name: Check for an ACME certificate in certmgr
+  ansible.builtin.command:
+    argv: >-
+      {{ ['ceph', 'orch', 'certmgr', 'cert', 'get', ceph_acme_lookup.cert_name, '--no-exception-when-missing']
+         + (['--service-name', ceph_acme_lookup.service] if ceph_acme_lookup.service_scoped else []) }}
+  register: ceph_acme_lookup_result
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Choose the certificate source
+  ansible.builtin.set_fact:
+    ceph_acme_cert_source: "{{ 'reference' if 'BEGIN CERTIFICATE' in ceph_acme_lookup_result.stdout else 'cephadm-signed' }}"

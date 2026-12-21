@@ -1,0 +1,10 @@
+---
+- name: Bootstrap the Ceph cluster and add the remaining hosts
+  hosts: ceph_bootstrap
+  become: true
+  any_errors_fatal: true
+  module_defaults:
+    group/ceph.automation.ceph_cli:
+      use_cephadm: false
+  roles:
+    - ceph_bootstrap

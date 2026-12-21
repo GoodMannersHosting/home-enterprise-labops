@@ -1,0 +1,104 @@
+---
+ansible_user: admin
+
+ceph_release: umbrella
+ceph_version: 21.2.0
+ceph_image: "quay.io/ceph/ceph:v{{ ceph_version }}"
+ceph_container_images:
+  haproxy: docker.io/library/haproxy@sha256:1333a4043a1ede2a5573958dc4cd640248c14f67d046b4db25b7d089ab0dc30f
+  nginx: quay.io/sclorg/nginx-126-c10s@sha256:ce325f296e0bea097fab0d451654b03644136c9341f8c9270c3274c108d589dd
+  oauth2_proxy: quay.io/oauth2-proxy/oauth2-proxy@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+ceph_tls_pq_required: true
+ceph_tls_pq_group: X25519MLKEM768
+
+ceph_public_network: ""
+ceph_cluster_network: ""
+ceph_client_sources: []
+ceph_web_sources:
+  - 10.2.30.0/24
+  - 10.10.10.0/24
+  - 10.3.0.0/24
+
+ceph_host_labels:
+  - _admin
+  - mon
+  - mgr
+  - osd
+  - mds
+  - rgw
+ceph_mgr_count: 2
+
+ceph_dashboard_user: admin
+
+ceph_osd_devices: []
+ceph_osd_encrypted: true
+ceph_osd_zap: false
+ceph_osd_serials: []
+ceph_osd_allowed_transports:
+  - sas
+  - sata
+  - nvme
+ceph_osd_min_size_bytes: 1099511627776
+
+ceph_rbd_pools:
+  - name: rbd
+
+ceph_fs_name: cephfs
+ceph_fs_mds_placement: "2 label:mds"
+ceph_fs_snap_schedules:
+  - path: /
+    interval: 1h
+    retention: 24h7d4w
+
+ceph_rgw_realm: helo
+ceph_rgw_zonegroup: helo
+ceph_rgw_zone: helo-a
+ceph_rgw_service_id: s3
+ceph_rgw_port: 7443
+ceph_rgw_ingress_vip: 172.21.15.250/20
+ceph_rgw_ingress_port: 443
+ceph_rgw_ingress_hosts:
+  - ceph-1
+  - ceph-2
+ceph_rgw_fqdn: s3.cloud.danmanners.com
+ceph_rgw_sts_enabled: true
+ceph_rgw_sts_admin_uid: iam-admin
+ceph_rgw_sts_issuer: "{{ ceph_oidc_issuer_url }}"
+ceph_rgw_sts_client_ids:
+  - "{{ ceph_oidc_client_id }}"
+ceph_rgw_sts_roles:
+  - name: ceph-s3-admin
+    ceph_role: administrator
+    actions:
+      - s3:*
+  - name: ceph-s3-readonly
+    ceph_role: read-only
+    actions:
+      - s3:Get*
+      - s3:List*
+
+ceph_mgmt_fqdn: ceph.cloud.danmanners.com
+ceph_mgmt_hosts:
+  - ceph-0
+ceph_mgmt_port: 443
+ceph_mgmt_pin_daemons: true
+
+ceph_oidc_enabled: true
+ceph_oidc_provider_name: Authentik
+ceph_oidc_issuer_url: https://auth.goodmanners.services/application/o/ceph/
+ceph_oidc_client_id: ceph
+ceph_oidc_client_secret: "{{ lookup('ansible.builtin.env', 'CEPH_OIDC_CLIENT_SECRET') }}"
+ceph_oidc_scope: openid profile email ceph
+ceph_oidc_allow_unverified_email: true
+ceph_oidc_allowed_roles:
+  - administrator
+  - read-only
+
+ceph_effective_public_network: "{{ ceph_public_network or (ansible_facts['default_ipv4'].network ~ '/' ~ ansible_facts['default_ipv4'].prefix) }}"
+ceph_firewall_zone: ceph-cluster
+ceph_web_zone: ceph-web
+ceph_cluster_extra_ports:
+  - 29443/tcp
+ceph_web_ports:
+  - 443/tcp
+ceph_firewall_sources: "{{ ([ceph_effective_public_network, ceph_cluster_network] + ceph_client_sources) | select | unique }}"

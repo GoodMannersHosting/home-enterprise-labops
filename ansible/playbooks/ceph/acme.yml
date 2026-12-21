@@ -1,0 +1,12 @@
+---
+- name: Issue publicly trusted certificates with ACME DNS-01
+  hosts: ceph_bootstrap
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require a bootstrapped cluster
+      ansible.builtin.include_role:
+        name: ceph_bootstrap
+        tasks_from: require_cluster.yml
+  roles:
+    - ceph_acme

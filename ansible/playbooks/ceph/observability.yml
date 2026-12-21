@@ -1,0 +1,11 @@
+---
+- name: Ship Ceph host logs and metrics with Grafana Alloy
+  hosts: ceph
+  become: true
+  pre_tasks:
+    - name: Require a bootstrapped cluster
+      ansible.builtin.include_role:
+        name: ceph_bootstrap
+        tasks_from: require_cluster.yml
+  roles:
+    - ceph_alloy

@@ -1,0 +1,65 @@
+#!/bin/bash
+set -euo pipefail
+
+lineage=${RENEWED_LINEAGE:?RENEWED_LINEAGE is not set}
+name=${lineage##*/}
+map=/etc/letsencrypt/ceph-certmgr.map
+
+read -r consumer cert_name service scope < <(awk -v n="$name" '$1 == n { print $2, $3, $4, $5 }' "$map") || true
+if [[ -z "${consumer:-}" ]]; then
+    echo "ceph-certmgr: no mapping for $name"
+    exit 0
+fi
+
+scope_args=()
+[[ "$scope" == service ]] && scope_args=(--service-name "$service")
+
+want=$(openssl x509 -in "$lineage/cert.pem" -noout -fingerprint -sha256)
+have=$(ceph orch certmgr cert get "$cert_name" "${scope_args[@]}" --no-exception-when-missing 2>/dev/null \
+       | openssl x509 -noout -fingerprint -sha256 2>/dev/null || true)
+if [[ "$want" == "$have" ]]; then
+    echo "ceph-certmgr: $name unchanged"
+    exit 0
+fi
+
+cat "$lineage/fullchain.pem" "$lineage/privkey.pem" \
+    | ceph orch certmgr cert-key set "$consumer" --cert-name "$cert_name" "${scope_args[@]}" --force -i -
+
+spec=$(ceph orch ls --service_name "$service" --format json 2>/dev/null || echo '[]')
+if [[ "$(python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' <<<"$spec")" == 0 ]]; then
+    echo "ceph-certmgr: $name stored, $service not deployed yet"
+    exit 0
+fi
+pinned=$(python3 -c 'import json,sys; print(int(bool(json.load(sys.stdin)[0].get("unmanaged"))))' <<<"$spec")
+source=$(python3 -c 'import json,sys; print(json.load(sys.stdin)[0].get("spec", {}).get("certificate_source", ""))' <<<"$spec")
+if [[ "$source" != reference ]]; then
+    echo "ceph-certmgr: $name stored, $service still uses '$source'; apply its spec with certificate_source: reference"
+    exit 0
+fi
+
+start=$(date -u +%Y-%m-%dT%H:%M:%S)
+[[ "$pinned" == 1 ]] && ceph orch set-managed "$service"
+ceph orch reconfig "$service"
+for _ in $(seq 1 60); do
+    if ceph orch ps --service_name "$service" --refresh --format json | python3 -c '
+import json, sys
+start = sys.argv[1]
+d = json.load(sys.stdin)
+sys.exit(0 if d and all((x.get("last_configured") or "") > start for x in d) else 1)' "$start"; then
+        break
+    fi
+    sleep 5
+done
+ceph orch restart "$service"
+for _ in $(seq 1 60); do
+    if ceph orch ps --service_name "$service" --refresh --format json | python3 -c '
+import json, sys
+start = sys.argv[1]
+d = json.load(sys.stdin)
+sys.exit(0 if d and all(x.get("status_desc") == "running" and (x.get("started") or "") > start for x in d) else 1)' "$start"; then
+        break
+    fi
+    sleep 5
+done
+[[ "$pinned" == 1 ]] && ceph orch set-unmanaged "$service"
+echo "ceph-certmgr: $name updated on $service"

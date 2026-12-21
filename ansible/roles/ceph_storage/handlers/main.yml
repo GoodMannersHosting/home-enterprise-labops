@@ -1,0 +1,4 @@
+---
+- name: Restart RGW
+  ansible.builtin.command: ceph orch restart rgw.{{ ceph_rgw_service_id }}
+  changed_when: true

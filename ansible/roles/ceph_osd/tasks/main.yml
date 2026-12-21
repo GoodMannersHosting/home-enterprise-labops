@@ -1,0 +1,35 @@
+---
+- name: Skip hosts without OSD devices
+  ansible.builtin.meta: end_host
+  when: ceph_osd_devices | length == 0
+
+- name: Require stable by-id device paths
+  ansible.builtin.assert:
+    that:
+      - ceph_osd_devices | reject('match', '^/dev/disk/by-id/') | list | length == 0
+    fail_msg: "ceph_osd_devices must list /dev/disk/by-id/ paths on {{ inventory_hostname }}"
+    quiet: true
+
+- name: Find the disks backing the root filesystem
+  ansible.builtin.shell: |
+    set -o pipefail
+    lsblk -s -nrpo PATH,TYPE "$(findmnt -nvo SOURCE /)" | awk '$2 == "disk" { print $1 }'
+  register: ceph_osd_os_disks
+  changed_when: false
+  check_mode: false
+  failed_when: ceph_osd_os_disks.stdout_lines | length == 0
+
+- name: Inspect each requested OSD device
+  ansible.builtin.command: >-
+    lsblk -J -b -p -o PATH,TYPE,SIZE,ROTA,RM,RO,TRAN,SERIAL,FSTYPE,MOUNTPOINTS {{ item }}
+  loop: "{{ ceph_osd_devices }}"
+  register: ceph_osd_lsblk
+  changed_when: false
+  check_mode: false
+
+- name: Validate each OSD device
+  ansible.builtin.include_tasks: validate_device.yml
+  loop: "{{ ceph_osd_lsblk.results }}"
+  loop_control:
+    loop_var: ceph_osd_probe
+    label: "{{ ceph_osd_probe.item }}"

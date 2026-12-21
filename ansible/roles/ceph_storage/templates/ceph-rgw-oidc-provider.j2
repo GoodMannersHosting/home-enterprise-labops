@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+
+issuer=${1:?issuer url}
+client_ids=${2:?comma separated client ids}
+thumbprints=${3:?comma separated thumbprints}
+
+endpoint="https://{{ ceph_rgw_fqdn }}:{{ ceph_rgw_port }}/"
+resolve="{{ ceph_rgw_fqdn }}:{{ ceph_rgw_port }}:127.0.0.1"
+arn="arn:aws:iam:::oidc-provider/${issuer#https://}"
+cafile=/etc/pki/ceph-rgw-ca.pem
+keys=$(radosgw-admin user info --uid={{ ceph_rgw_sts_admin_uid }} | python3 -c 'import json,sys; k=json.load(sys.stdin)["keys"][0]; print(k["access_key"] + ":" + k["secret_key"])')
+
+iam() {
+    printf 'user = "%s"\n' "$keys" | curl -sS -K - --aws-sigv4 "aws:amz:us-east-1:iam" \
+        --cacert "$cafile" --resolve "$resolve" -X POST "$endpoint" \
+        --data-urlencode "Version=2010-05-08" "$@"
+}
+
+current=$(iam --data-urlencode "Action=GetOpenIDConnectProvider" --data-urlencode "OpenIDConnectProviderArn=$arn" || true)
+want=$(python3 -c 'import sys; print(",".join(sorted(sys.argv[1].split(","))) + "|" + ",".join(sorted(t.upper() for t in sys.argv[2].split(","))))' "$client_ids" "$thumbprints")
+have=$(python3 -c '
+import re, sys
+x = sys.stdin.read()
+if "<ClientIDList>" not in x:
+    print("")
+    sys.exit()
+ids = re.findall(r"<ClientIDList>(.*?)</ClientIDList>", x, re.S)[0]
+tps = re.findall(r"<ThumbprintList>(.*?)</ThumbprintList>", x, re.S)[0]
+print(",".join(sorted(re.findall(r"<member>(.*?)</member>", ids))) + "|" + ",".join(sorted(t.upper() for t in re.findall(r"<member>(.*?)</member>", tps))))' <<<"$current")
+
+if [[ "$have" == "$want" ]]; then
+    echo "oidc-provider unchanged"
+    exit 0
+fi
+if [[ -n "$have" ]]; then
+    iam --data-urlencode "Action=DeleteOpenIDConnectProvider" --data-urlencode "OpenIDConnectProviderArn=$arn" >/dev/null
+fi
+
+args=(--data-urlencode "Action=CreateOpenIDConnectProvider" --data-urlencode "Url=$issuer")
+i=1; IFS=, read -ra ids <<<"$client_ids"; for c in "${ids[@]}"; do args+=(--data-urlencode "ClientIDList.member.$i=$c"); i=$((i + 1)); done
+i=1; IFS=, read -ra tps <<<"$thumbprints"; for t in "${tps[@]}"; do args+=(--data-urlencode "ThumbprintList.member.$i=$t"); i=$((i + 1)); done
+out=$(iam "${args[@]}")
+grep -q "<OpenIDConnectProviderArn>" <<<"$out" || { echo "CreateOpenIDConnectProvider failed: $out" >&2; exit 1; }
+echo "oidc-provider updated $arn"

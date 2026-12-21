@@ -1,0 +1,14 @@
+---
+all:
+  children:
+    ceph:
+      hosts:
+        ceph-0:
+          ansible_host: 172.21.9.99
+        ceph-1:
+          ansible_host: 172.21.4.160
+        ceph-2:
+          ansible_host: 172.21.12.116
+    ceph_bootstrap:
+      hosts:
+        ceph-0:

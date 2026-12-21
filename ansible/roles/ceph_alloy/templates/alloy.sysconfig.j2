@@ -1,0 +1,3 @@
+CONFIG_FILE="{{ ceph_alloy_config_dir }}/config.alloy"
+CUSTOM_ARGS="--server.http.listen-addr={{ ceph_alloy_listen_address }} --disable-reporting --storage.path=/var/lib/alloy/data"
+RESTART_ON_UPGRADE=true

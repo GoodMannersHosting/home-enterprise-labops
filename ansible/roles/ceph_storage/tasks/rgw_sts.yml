@@ -1,0 +1,190 @@
+---
+- name: Read the RGW STS session key
+  ansible.builtin.command: ceph config get client.rgw rgw_sts_key
+  register: ceph_storage_sts_key
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Generate the RGW STS session key once
+  ansible.builtin.shell: |
+    set -o pipefail
+    ceph config set client.rgw rgw_sts_key "$(ceph-authtool --gen-print-key)"
+  when: ceph_storage_sts_key.stdout | trim | length == 0
+  changed_when: true
+  no_log: true
+  notify: Restart RGW
+
+- name: Enable STS authentication on RGW
+  ceph.automation.ceph_config:
+    action: set
+    who: client.rgw
+    option: rgw_s3_auth_use_sts
+    value: "true"
+  notify: Restart RGW
+
+- name: Restart RGW for STS settings
+  ansible.builtin.meta: flush_handlers
+
+- name: Look up the IAM admin user
+  ansible.builtin.command: radosgw-admin user info --uid={{ ceph_rgw_sts_admin_uid }}
+  register: ceph_storage_sts_admin
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Create the IAM admin user
+  ansible.builtin.command: >-
+    radosgw-admin user create --uid={{ ceph_rgw_sts_admin_uid }}
+    --display-name="STS and OIDC provider administration" --max-buckets=0
+  when: ceph_storage_sts_admin.rc != 0
+  changed_when: true
+  no_log: true
+
+- name: Grant OIDC provider and role capabilities
+  ansible.builtin.command: radosgw-admin caps add --uid={{ ceph_rgw_sts_admin_uid }} --caps="oidc-provider=*;roles=*"
+  when: >-
+    ceph_storage_sts_admin.rc != 0 or
+    (ceph_storage_sts_admin.stdout | from_json).caps | map(attribute='type') | sort != ['oidc-provider', 'roles']
+  changed_when: true
+  no_log: true
+
+- name: Build the CA bundle for local IAM calls
+  ansible.builtin.shell: |
+    set -o pipefail
+    { cat /etc/pki/tls/certs/ca-bundle.crt; ceph orch certmgr cert get cephadm_root_ca_cert; } > /etc/pki/ceph-rgw-ca.pem.new
+    if cmp -s /etc/pki/ceph-rgw-ca.pem.new /etc/pki/ceph-rgw-ca.pem; then rm -f /etc/pki/ceph-rgw-ca.pem.new; echo unchanged
+    else mv /etc/pki/ceph-rgw-ca.pem.new /etc/pki/ceph-rgw-ca.pem; chmod 0644 /etc/pki/ceph-rgw-ca.pem; echo updated; fi
+  register: ceph_storage_rgw_ca
+  changed_when: "'updated' in ceph_storage_rgw_ca.stdout"
+
+- name: Fetch the IdP signing certificate thumbprints
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import base64, hashlib, json, sys, urllib.request
+        issuer = sys.argv[1].rstrip('/')
+        conf = json.load(urllib.request.urlopen(issuer + '/.well-known/openid-configuration', timeout=15))
+        jwks = json.load(urllib.request.urlopen(conf['jwks_uri'], timeout=15))
+        tps = sorted({hashlib.sha1(base64.b64decode(k['x5c'][0])).hexdigest().upper() for k in jwks['keys'] if k.get('x5c')})
+        if not tps:
+            sys.exit('JWKS has no x5c certificates')
+        print(','.join(tps[:5]))
+      - "{{ ceph_rgw_sts_issuer }}"
+  register: ceph_storage_idp_thumbprints
+  changed_when: false
+  check_mode: false
+
+- name: Install the OIDC provider helper
+  ansible.builtin.template:
+    src: ceph-rgw-oidc-provider.j2
+    dest: /usr/local/sbin/ceph-rgw-oidc-provider
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Register the IdP as an RGW OIDC provider
+  ansible.builtin.command:
+    argv:
+      - /usr/local/sbin/ceph-rgw-oidc-provider
+      - "{{ ceph_rgw_sts_issuer }}"
+      - "{{ ceph_rgw_sts_client_ids | join(',') }}"
+      - "{{ ceph_storage_idp_thumbprints.stdout }}"
+  register: ceph_storage_oidc_provider
+  changed_when: "'updated' in ceph_storage_oidc_provider.stdout"
+
+- name: Read existing federated roles
+  ansible.builtin.command: radosgw-admin role get --role-name={{ item.name }}
+  loop: "{{ ceph_rgw_sts_roles }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: ceph_storage_roles
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Create missing federated roles
+  ansible.builtin.command:
+    argv:
+      - radosgw-admin
+      - role
+      - create
+      - --role-name={{ item.item.name }}
+      - --path=/federated/
+      - --assume-role-policy-doc={{ ceph_storage_trust | to_json }}
+  loop: "{{ ceph_storage_roles.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.rc != 0
+  changed_when: true
+  vars:
+    ceph_storage_trust: &ceph_storage_trust
+      Version: "2012-10-17"
+      Statement:
+        - Effect: Allow
+          Principal:
+            Federated:
+              - "arn:aws:iam:::oidc-provider/{{ ceph_rgw_sts_issuer | regex_replace('^https://', '') }}"
+          Action:
+            - sts:AssumeRoleWithWebIdentity
+            - sts:TagSession
+          Condition:
+            StringEquals: >-
+              {{ {(ceph_rgw_sts_issuer | regex_replace('^https://', '')) ~ ':app_id': ceph_rgw_sts_client_ids | first,
+                  'aws:RequestTag/ceph_role': item.item.ceph_role} }}
+
+- name: Update drifted trust policies
+  ansible.builtin.command:
+    argv:
+      - radosgw-admin
+      - role-trust-policy
+      - modify
+      - --role-name={{ item.item.name }}
+      - --assume-role-policy-doc={{ ceph_storage_trust | to_json }}
+  loop: "{{ ceph_storage_roles.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when:
+    - item.rc == 0
+    - (item.stdout | from_json).AssumeRolePolicyDocument | from_json != ceph_storage_trust
+  changed_when: true
+  vars:
+    ceph_storage_trust: *ceph_storage_trust
+
+- name: Read role permission policies
+  ansible.builtin.command: radosgw-admin role-policy get --role-name={{ item.name }} --policy-name=s3
+  loop: "{{ ceph_rgw_sts_roles }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: ceph_storage_role_policies
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Set role permission policies
+  ansible.builtin.command:
+    argv:
+      - radosgw-admin
+      - role-policy
+      - put
+      - --role-name={{ item.item.name }}
+      - --policy-name=s3
+      - --policy-doc={{ ceph_storage_permissions | to_json }}
+  loop: "{{ ceph_storage_role_policies.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: >-
+    item.rc != 0 or
+    ((item.stdout | from_json)['Permission policy'] | from_json) != ceph_storage_permissions
+  changed_when: true
+  vars:
+    ceph_storage_permissions:
+      Version: "2012-10-17"
+      Statement:
+        - Effect: Allow
+          Action: "{{ item.item.actions }}"
+          Resource:
+            - arn:aws:s3:::*

@@ -1,0 +1,25 @@
+---
+ceph_acme_server: https://acme-v02.api.letsencrypt.org/directory
+ceph_acme_dns_server: pdns.goodmanners.services
+ceph_acme_tsig_name: ceph-acme
+ceph_acme_tsig_secret: "{{ lookup('ansible.builtin.env', 'CEPH_ACME_TSIG_SECRET') }}"
+ceph_acme_propagation_seconds: 30
+ceph_acme_credentials: /etc/letsencrypt/ceph-rfc2136.ini
+ceph_acme_map: /etc/letsencrypt/ceph-certmgr.map
+ceph_acme_hook: /etc/letsencrypt/renewal-hooks/deploy/50-ceph-certmgr
+ceph_acme_certificates:
+  - name: ceph-dashboard
+    domains:
+      - "{{ ceph_mgmt_fqdn }}"
+    consumer: mgmt-gateway
+    cert_name: mgmt_gateway_ssl_cert
+    service: mgmt-gateway
+    service_scoped: false
+  - name: ceph-s3
+    domains:
+      - "{{ ceph_rgw_fqdn }}"
+      - "*.{{ ceph_rgw_fqdn }}"
+    consumer: ingress
+    cert_name: ingress_ssl_cert
+    service: "ingress.rgw.{{ ceph_rgw_service_id }}"
+    service_scoped: true

@@ -1,0 +1,22 @@
+---
+- name: Confirm hybrid post-quantum key exchange on {{ ceph_bootstrap_pq_endpoint.name }}
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - s_client
+      - -connect
+      - "{{ ceph_bootstrap_pq_endpoint.address }}"
+      - -servername
+      - "{{ ceph_bootstrap_pq_endpoint.name }}"
+      - -groups
+      - "{{ ceph_tls_pq_group }}"
+      - -tls1_3
+      - -brief
+    stdin: ""
+  register: ceph_bootstrap_pq_probe
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    ('Negotiated TLS1.3 group: ' ~ ceph_tls_pq_group)
+    not in (ceph_bootstrap_pq_probe.stdout ~ ceph_bootstrap_pq_probe.stderr)
+  when: ceph_tls_pq_required | bool

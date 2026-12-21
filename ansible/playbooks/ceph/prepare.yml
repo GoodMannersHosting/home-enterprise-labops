@@ -1,0 +1,8 @@
+---
+- name: Prepare Rocky 10 hosts for cephadm
+  hosts: ceph
+  become: true
+  any_errors_fatal: true
+  roles:
+    - ceph_preflight
+    - ceph_host

@@ -1,0 +1,68 @@
+---
+- name: Import the Ceph release signing key
+  ansible.builtin.rpm_key:
+    key: "{{ ceph_host_repo_gpgkey }}"
+    fingerprint: "{{ ceph_host_repo_gpg_fingerprint }}"
+    state: present
+
+- name: Configure the version-pinned Ceph repositories
+  ansible.builtin.yum_repository:
+    name: "{{ item.name }}"
+    description: "Ceph {{ ceph_version }} {{ item.arch }}"
+    baseurl: "{{ ceph_host_repo_base }}/{{ item.arch }}"
+    gpgcheck: true
+    gpgkey: "{{ ceph_host_repo_gpgkey }}"
+    enabled: true
+    sslverify: true
+    file: ceph
+  loop:
+    - { name: ceph, arch: "$basearch" }
+    - { name: ceph-noarch, arch: noarch }
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Import the EPEL signing key
+  ansible.builtin.rpm_key:
+    key: "{{ ceph_host_epel_gpgkey }}"
+    fingerprint: "{{ ceph_host_epel_gpg_fingerprint }}"
+    state: present
+
+- name: Configure EPEL limited to Ceph runtime dependencies
+  ansible.builtin.yum_repository:
+    name: epel-ceph
+    description: "EPEL {{ ansible_facts['distribution_major_version'] }} (Ceph dependencies only)"
+    metalink: "https://mirrors.fedoraproject.org/metalink?repo=epel-{{ ansible_facts['distribution_major_version'] }}&arch=$basearch"
+    gpgcheck: true
+    gpgkey: "{{ ceph_host_epel_gpgkey }}"
+    includepkgs: "{{ ceph_host_epel_packages }}"
+    enabled: true
+    sslverify: true
+    file: epel-ceph
+
+- name: Enable CodeReady Builder for lttng-ust
+  community.general.dnf_config_manager:
+    name:
+      - crb
+    state: enabled
+
+- name: Install cephadm and host prerequisites
+  ansible.builtin.dnf:
+    name: "{{ ceph_host_packages }}"
+    state: present
+
+- name: Resolve every Ceph host by name
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED ceph hosts"
+    block: |
+      {% for host in groups['ceph'] %}
+      {{ hostvars[host].ansible_host }} {{ host }}
+      {% endfor %}
+    mode: "0644"
+
+- name: Include firewall configuration
+  ansible.builtin.include_tasks: firewall.yml
+
+- name: Run the cephadm host check
+  ansible.builtin.command: cephadm check-host --expect-hostname {{ inventory_hostname }}
+  changed_when: false
