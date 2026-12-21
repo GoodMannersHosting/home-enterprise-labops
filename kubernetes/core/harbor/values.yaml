@@ -1,5 +1,5 @@
 x-anchors:
-  imageTag: &tagVersion v2.15.2
+  imageTag: &tagVersion v2.16.0
   storageClass: &storageClass ceph-block-retain
   storageAccessMode: &storageAccessMode ReadWriteOnce
 
