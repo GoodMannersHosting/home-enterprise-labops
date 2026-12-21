@@ -130,7 +130,7 @@ route:
       - status.cloud.danmanners.com
     rules:
       - backendRefs:
-          - name: gatus-core
+          - identifier: core
             port: 80
             weight: 1
         matches:
