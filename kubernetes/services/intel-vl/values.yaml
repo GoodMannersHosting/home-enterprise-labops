@@ -131,8 +131,8 @@ service:
     type: LoadBalancer
     externalTrafficPolicy: Cluster
     annotations:
-      # Next free in the 172.31.0.60-69 pool (.60 is the meticulous TCP
-      # gateway, .61 is intel-llama). Adjust if that has moved.
+      # Next free in the 172.31.0.60-69 pool (.61 is intel-llama).
+      # Adjust if that has moved.
       lbipam.cilium.io/ips: "172.31.0.62"
       external-dns.kubernetes.io/hostname: intel-vl.cloud.danmanners.com
       external-dns.kubernetes.io/ttl: "300"
