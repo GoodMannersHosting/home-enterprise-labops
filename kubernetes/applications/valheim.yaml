@@ -38,7 +38,9 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    # Drop ServerSideApply=true: it aborts the comparison on the immutable
+    # bound PVC (dry-run apply fails). The client-side apply applies the PVC
+    # without touching the bound volumeName. keep CreateNamespace.
     syncOptions:
-      - ServerSideApply=true
       - CreateNamespace=true
 
