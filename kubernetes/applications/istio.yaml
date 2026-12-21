@@ -37,7 +37,7 @@ spec:
       targetRevision: main
       ref: values
     - &istioHelm
-      repoURL: https://istio-release.storage.googleapis.com/charts
+      repoURL: https://blob.istio.io/istio-release/charts
       name: &ib base
       chart: *ib
       targetRevision: *chartVersion

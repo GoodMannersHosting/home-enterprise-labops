@@ -23,6 +23,12 @@ spec:
       chart: xpumd
       targetRevision: *chartVersion
       helm:
+        # The xpumd 2.x chart's values.schema.json references the external
+        # kubernetes-json-schema document, which helm 4.3.3 (bundled in Argo CD
+        # >= 3.6.6) refuses to resolve — see the GHSA-93vf release note.
+        # The chart cannot be patched here, so skip validation (per the release
+        # notes) rather than bypass the validation entirely.
+        skipSchemaValidation: true
         valueFiles:
           - $values/kubernetes/core/intel-xpumd/values.yaml
   syncPolicy:
