@@ -8,6 +8,15 @@ metadata:
   labels:
     chartVersion: &chartVersion 4.4.0
 spec:
+  ignoreDifferences:
+    # The chart renders a bound PersistentVolumeClaim whose spec is immutable
+    # after creation (it takes only resources.requests and
+    # volumeAttributesClassName as updatable). The desired volumeName differs
+    # from the bound one, causing serverSideDiff to fail. We ignore the whole
+    # PVC spec — the live volume is never re-created.
+    - kind: PersistentVolumeClaim
+      jsonPointers:
+        - /spec
   destination:
     namespace: gaming
     server: https://kubernetes.default.svc
@@ -31,5 +40,6 @@ spec:
       selfHeal: true
     syncOptions:
       - ServerSideApply=true
+      - RespectIgnoreDifferences=true
       - CreateNamespace=true
 
