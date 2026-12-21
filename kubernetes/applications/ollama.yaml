@@ -13,8 +13,8 @@ spec:
       # and re-deploying the application. Needed to re-associate the original
       # volume/pv to avoid data loss.
     - kind: PersistentVolumeClaim
-      jsonPointers:
-        - /spec
+      jqPathExpressions:
+        - .spec
   destination:
     namespace: aiml
     server: https://kubernetes.default.svc
