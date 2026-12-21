@@ -163,9 +163,8 @@ service:
     type: LoadBalancer
     externalTrafficPolicy: Cluster
     annotations:
-      # New LB services use the 172.31.0.60-69 pool (header comment in
-      # ../../core/gateway-api/meticulous-tcp-gateway.yaml); .60 is the
-      # meticulous TCP gateway, so this takes .61.
+      # New LB services use the 172.31.0.60-69 pool. intel-llama takes
+      # .61 (intel-vl takes .62).
       lbipam.cilium.io/ips: "172.31.0.61"
       external-dns.kubernetes.io/hostname: llama.cloud.danmanners.com
       external-dns.kubernetes.io/ttl: "300"
