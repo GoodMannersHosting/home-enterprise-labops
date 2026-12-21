@@ -60,16 +60,18 @@ export const categories: Category[] = [
     title: "Observability",
     items: [
       { name: "Prometheus Operator", url: "https://github.com/prometheus-operator/prometheus-operator", status: "working" },
-      { name: "Gatus", url: "https://gatus.io/", status: "working" },
+      { name: "Alloy", url: "https://grafana.com/oss/alloy/", status: "working" },
+      { name: "Gatus", url: "https://gatus.io/", status: "in-progress" },
     ],
   },
   {
     title: "AI / ML Stack",
     items: [
       { name: "Open WebUI", url: "https://github.com/open-webui/open-webui", status: "working" },
-      { name: "LiteLLM Operator", url: "https://github.com/BerriAI/litellm", status: "working" },
-      { name: "LLM Router", url: "https://github.com/litellm-ai/llm-router", status: "working" },
-      { name: "ComfyUI", url: "https://github.com/comfyanonymous/ComfyUI", status: "working" },
+      { name: "LiteLLM Operator", url: "https://github.com/home-operations/litellm-operator", status: "working" },
+      { name: "LiteLLM Router", url: "https://github.com/GoodMannersHosting/home-enterprise-labops/tree/main/kubernetes/services/llm-router", status: "working" },
+      { name: "NVIDIA vLLM", url: "https://github.com/vllm-project/vllm", status: "working" },
+      { name: "Intel llama.cpp (intel-vl)", url: "https://github.com/ggml-org/llama.cpp", status: "working" },
     ],
   },
   {
@@ -85,15 +87,13 @@ export const categories: Category[] = [
     items: [
       { name: "Validating Admission Policies", status: "in-progress" },
       { name: "Fission", url: "https://fission.io/", status: "in-progress" },
-      { name: "Intel / NVIDIA GPU inference (llama.cpp)", status: "in-progress" },
     ],
   },
   {
     title: "Not Started",
     items: [
       { name: "Mutating Admission Webhooks", url: "https://kubernetes.io/docs/reference/access-authn-authz/mutating-admission-policy/", status: "not-started" },
-      { name: "Mimir", url: "https://grafana.com/oss/mimir/", status: "not-started" },
-      { name: "OpenTelemetry", url: "https://opentelemetry.io/", status: "not-started" },
+      { name: "OpenTelemetry", url: "https://opentelemetry.io/", status: "in-progress" },
     ],
   },
 ];
@@ -112,8 +112,8 @@ export const decisions: Decision[] = [
   },
   {
     index: "02",
-    title: "GPU inference with llama.cpp",
-    body: "Both the Intel and NVIDIA GPU inference workloads use llama.cpp. The directory names still say vLLM — an artifact of \"I'm sure I can get that working the way I want!\" llama.cpp is simpler to deploy, works across multiple GPU architectures, and uses far less memory. For experimenting and learning in a home lab, it's far more practical than vLLM.",
+    title: "GPU inference — vLLM + llama.cpp",
+    body: "The two GPU backends differ: NVIDIA (RTX 5090) runs vllm/vllm-openai serving Inkling-2-Mini, while Intel (ARC B70 PRO) runs llama.cpp SYCL serving Qwen3-VL-8B-Instruct — the Intel side shares the one gpu.intel.com/xe device, so intel-vl is the current path with intel-llama and intel-vllm both parked at replicas: 0 as rollbacks.",
   },
   {
     index: "03",

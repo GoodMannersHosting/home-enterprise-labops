@@ -10,21 +10,30 @@ graph TD
     Cluster[Talos Linux Cluster] --> Core[Cilium CNI + BGP]
     Cluster --> Istio[Istio Service Mesh]
     Cluster --> Ingress[Gateway API + Istio Ingress]
-    
+
     ArgoCD[ArgoCD] --> Core
     ArgoCD --> Services
     ArgoCD --> CI
-    
-    Services --> LLM[Llama Router + vLLM]
-    Services --> Games[Valheim/Palworld]
-    Services --> Monitoring[Gatus + Prometheus]
+
+    Services --> LiteLLM[LiteLLM Router + Backends]
+    LiteLLM --> NVIDIA[nvidia-vllm - RTX 5090]
+    LiteLLM --> Intel[intel-vl - Arc B70 PRO]
+    LiteLLM --> M4Pro[Bonsai/GPTOSS - Mac Mini M4 Pro]
+    LiteLLM --> Hosted[Hosted APIs]
+
+    Services --> Games[Valheim/Windrose/Palworld]
+    Services --> Monitoring[Alloy -> Mimir/Loki/Tempo + Gatus]
     Services --> Harbor[Harbor Registry]
-    
-    OpenBao[OpenBao Secrets] --> Services
-    PowerDNS[PowerDNS Internal DNS] --> DNS
-    
-    ExternalIdP[External IdP] -.-> OIDC[OIDC Auth]
-    ExternalDNS[External DNS] -.-> Cluster
+    Services --> Forgejo[Forgejo CI]
+
+    OpenBao[OpenBao (Keeper)] --> ExternalSecrets[External Secrets]
+    ExternalSecrets --> Services
+
+    PowerDNS[PowerDNS Internal DNS] -.-> Ingress
+    PowerDNS --> ExternalDNS[ExternalDNS]
+
+    ExternalIdP[Authentik IdP] -.-> OIDC[OIDC Auth]
+    ExternalDNS[ExternalDNS] -.-> Cluster
 ```
 
 ## Key Services
@@ -34,42 +43,75 @@ graph TD
 | Cilium | kube-system | CNI, BGP, network policies |
 | Istio | istio-system | Service mesh, mTLS, ZT |
 | ArgoCD | argocd | GitOps continuous deployment |
+| Forgejo | forgejo | Git hosting / CI trigger |
 | Argo Workflows | argo | CI workflow execution |
 | Harbor | harbor | Private container registry |
-| OpenBao | openbao | Secrets management |
-| Llama Router | llm-router | Multi-backend LLM routing |
-| nvidia-vllm | nvidia-vllm | NVIDIA GPU inference backend |
-| intel-llama | intel-llama | llama.cpp (SYCL) serving Recursive Flint on the Intel ARC B70 PRO |
-| intel-vllm | intel-vllm | Intel GPU inference backend (parked at `replicas: 0`; rollback for intel-llama) |
-| PowerDNS | powerdns | Internal authoritative DNS |
-| Gatus | monitoring | Service health monitoring |
+| CNPG (Postgres) | database | Shared database (LiteLLM, Forgejo, etc.) |
+| LiteLLM proxy | aiml | Single OpenAI-compatible endpoint for all LLM backends |
+| nvidia-vllm | aiml | NVIDIA GPU inference (Inkling-2-Mini) |
+| intel-vl | aiml | Intel iGPU inference (Qwen3-VL-8B) — current Intel path |
+| open-webui | aiml | Chat UI (Ollama-backed) |
+| intel-llama | aiml | Intel GPU llama.cpp backend (Recursive Flint) — also parked at `replicas: 0` |
+| intel-vllm | aiml | Intel GPU vLLM backend (Qwen3.6) — parked at `replicas: 0` |
+| PowerDNS | powerdns | Internal authoritative DNS (`cloud.danmanners.com`) |
+| External DNS | kube-system | Sync Gateway/Service → PowerDNS |
+| Alloy / Mimir / Loki / Tempo | monitoring | Metrics/logs/traces shipped to `*.cloud.witl.xyz` |
+| Gatus | gatus | HTTP health monitoring |
+| Kopiur | kopiur-system | Scheduled backups (incl. game worlds) |
+| Fission | fission | Serverless functions |
+| Keycloak / Authentik | keycloak | In-cluster identity / SSO (Authentik upstream) |
+| OpenBao | external | Secrets management (`keeper.goodmanners.services`) |
+| External Secrets | external-secrets | Syncs OpenBao keys → k8s secrets |
 | Terrakube | terrakube | Terraform/OpenTofu run platform (OIDC via DEX + Authentik) |
+| Trivy server | security | Malware / CVE scanning |
+| Sealed Secrets | sealed-secrets | Legacy secret encryption (being phased out) |
+
+**Games** (gaming namespace): valheim, valheim2, windrose, windrose-9a, palworld — Kopiur-backed nightly snapshots.
 
 ## LLM Infrastructure
 
-The labops repo hosts the company's self-hosted LLM infrastructure:
+The labops repo hosts the company's self-hosted LLM infrastructure, exposed
+behind a single OpenAI-compatible endpoint from the **LiteLLM proxy**
+(`kubernetes/services/llm-router/`). Keys and virtual keys are DB-backed
+through the `litellm` CNPG database in `database`.
 
-- **Llama Router**: HTTP-based routing between multiple inference backends
-- **NVIDIA vLLM**: RTX 5090 backend ($1.89/M input, $2.34/M output tokens)
-- **Intel llama.cpp (intel-llama)**: ARC B70 PRO backend — Recursive Flint (39.8B MoE, ~2.5B active) via the `unsloth/flint-GGUF:UD-Q3_K_XL` GGUF at full 262k context. The vLLM/Qwen3.6 setup is kept as `intel-vllm`, parked at `replicas: 0` for rollback
-- **Model cost tracking**: Per-model cost per token configuration
+**Backends registered** (see `kubernetes/services/llm-router/models/`):
 
-See `kubernetes/services/llm-router/` for deployment details.
+- **nvidia-vllm** — `vllm-openai` serving **Inkling-2-Mini** (26.4B looped MoE) via `inkling-2-mini` on the RTX 5090 (`quantumleap`). Cost tracking: `$2.39` in / `$2.83` out per 1M tokens ($0.00000239/$0.00000283 per token).
+- **intel-vl** — llama.cpp SYCL serving **Qwen3-VL-8B-Instruct** (Q4_K_M) on the ARC B70 PRO (`intellectual`), 32k context, `intel-vl.cloud.danmanners.com`. **This owns the Intel device.**
+- **intel-vllm** — `intel/llm-scaler-vllm` serving **Qwen3.6-35B-A3B** (sym_int4, 114k input / 16k output), registered as `intel-qwen36`. **Parked at `replicas: 0`** — the vLLM rollback for intel-vl.
+- **intel-llama** — llama.cpp SYCL serving **Recursive Flint** (39.8B MoE, ~2.5B active) via `unsloth/flint-GGUF:UD-Q3_K_XL`, full 262k context. **Parked at `replicas: 0`** — vision moved onto intel-vl so vision work stays local.
+- **M4 Pro bare-metal** (Mac Mini, `10.3.0.27`) — `gptoss-llama` (GPT-OSS 20B f16), `apple-foundation`, and `bonsai` (PrismML Bonsai 2 Ternary) via subnet endpoint.
+- **Hosted/external** — embed-text (OpenRouter `text-embedding-3-small`), rerank-docs (Cohere rerank-v5.0-fast), transcribe (OpenAI transcribe), media-analysis (OpenRouter `gemini-3.8-flash`), `decision` (OpenAI `gpt-6-luna`), `zai/*` (Z.AI).
+
+Model cost is tracked per token in the `LiteLLMModel` `additional` block; per-model overrides live in `kubernetes/services/llm-router/models/`.
 
 > [!NOTE]
-> In addition to the hardware above, we've got a 48GB Mac Mini M4 Pro switching between GPT-OSS 20B and [PrismML Bonsai 2 Ternary (Repo Linked Here)](https://github.com/GoodMannersHosting/home-enterprise-prismml-ternary-macos).
+> Rolling back intel-vl → intel-llama (or vice versa): drop one at `replicas: 0` and raise the other **together** — they share the one `gpu.intel.com/xe` device.
 
 ## Talos Cluster
 
-The cluster runs Talos Linux (immutable, secure OS). Cluster configuration is managed by **Talos Orchestrator by PostFinance (TOPF)** — a community-maintained
-orchestrator for managing Talos Linux clusters.
+The cluster runs Talos Linux (immutable, secure OS) on bare metal. Cluster configuration is managed by **Talos Orchestrator by PostFinance (TOPF)**.
 
 ### Node Names
-- `helo-armstrong` — master/control plane
-- `helo-zephyr` — worker (GPU)
-- `helo-quantumleap` — worker (Intel iGPU)
-- `helo-stackover` — worker
-- `helo-publicforum` — worker
+
+| Node | Role | Hardware/Schematic |
+|------|------|--------------------|
+| segfault | control-plane | amd64 (amd.yaml) |
+| cachecow | control-plane | intel.yaml |
+| armstrong | worker | **ARM64** (armstrong.yaml, panfrost) |
+| intellectual | worker | Intel iGPU / Arc B70 PRO (intellectual.yaml) — runs intel-vl |
+| parenttrap | worker | Intel NPU (intel-npu.yaml) |
+| quantumleap | worker | NVIDIA GPU (gpu-worker.yaml) — runs nvidia-vllm |
+| publicforum | worker | intel.yaml |
+| zephyr | worker | intel.yaml |
+| rootbeer | worker | intel.yaml |
+| threadbare | worker | intel.yaml |
+
+Notes:
+- `rampage` (172.21.0.18) is permanently down — not in the cluster.
+- `stackover` (172.21.0.13) is decommissioned/commented out in `infrastructure/topf/topf.yaml`.
+- The actual live node names are the hardware hostnames (`<name>.homelab.danmanners.com`), not `helo-*` prefixes.
 
 ## GitOps Workflow
 
@@ -81,17 +123,20 @@ git add . && git commit -m "update..." && git push
 # ArgoCD watches the repo and applies changes to the cluster
 
 # 3. Monitor sync status
-kubectl get application -n argocd
+argocd app list
 ```
 
 ## Common Commands
 
 ```bash
-# Seal a Kubernetes secret
+# Seal a Kubernetes secret (legacy — prefer OpenBao/ESO)
 task kubeseal -- path/to/secret.yaml
 
 # View ArgoCD sync status
 kubectl get application -n argocd
+
+# Inspect a single app
+argocd app get <app-name>
 
 # Check Cilium connectivity
 cilium status
@@ -109,29 +154,36 @@ bao login -method=oidc role=keeper-admin
 This cluster depends on services managed in the **cloud-security-cluster** repo
 (Hetzner VPS at goodmanners.services):
 
-- **Identity Provider (IdP)**: Authentik on Hetzner — cluster integrates via OIDC
-- **Public DNS**: Cloudflare — cluster's ingress points to external DNS records
+- **Identity Provider (IdP)**: Authentik on Hetzner — cluster integrates via OIDC (`auth.goodmanners.services`); in-cluster SSO via Keycloak/Dex where noted
+- **Public DNS**: **PowerDNS** (`pdns.goodmanners.services`) is the authoritative resolver for `cloud.danmanners.com` (external-dns writes via the pdns webhook). `goodmanners.services` is a **Route53** zone (hand-managed, not dnsweaver-managed) — the GitHub Pages site (helo.goodmanners.services) lives there
 - **AWS KMS**: Used for OpenBao auto-unsealing
 - **OpenBao**: Keeper secrets service at keeper.goodmanners.services
+- **Observability**: Mimir/Loki/Tempo at `*.cloud.witl.xyz` (Alloy pushes metrics/logs/traces there)
+
+Note: the Cloudflare hostname (`time.cloudflare.com`) appears in TALOS schematics as the **NTP time source**, not as an authoritative DNS.
 
 ## Key Design Decisions
 
 1. **GitOps-first**: All state managed through this repo, ArgoCD syncs
 2. **Immutable infrastructure**: Talos Linux reduces attack surface
 3. **BGP networking**: Cilium with BGP for robust internal routing
-4. **Multi-GPU support**: Separate NVIDIA and Intel inference backends
-5. **Cost tracking**: Detailed per-model cost accounting for LLM workloads
-6. **Enterprise-grade CI**: Argo Workflows with Harbor for multi-arch builds
-7. **Separation of concerns**: IdP and public DNS managed externally
+4. **Multi-GPU support**: NVIDIA (Inkling-2-Mini) and Intel (Qwen3-VL) backends, plus bare-metal M4 Pro
+5. **Cost tracking**: Per-model cost-per-token in `LiteLLMModel` additional blocks
+6. **Enterprise-grade CI**: Forgejo + Argo Workflows with Harbor for builds
+7. **Separation of concerns**: IdP, DNS, and observability managed externally
+8. **Deterministic caches**: LiteLLM exact-cache scoped to team; valkey caches cluster-wide
 
 ## Testing
 
 ```bash
-# Run pre-commit hooks
+# Run pre-commit hooks (TruffleHog secret scan)
 .venv/bin/pre-commit run
 
-# Validate kubernetes manifests
-kustomize build kubernetes/
+# Build a service (no repo-root kustomization exists)
+kustomize build kubernetes/services/<service-name>/
+
+# Verify the site still builds
+cd site && npm run build
 ```
 
 ## Secrets
@@ -144,3 +196,8 @@ Secret values are stored in OpenBao and synced to Kubernetes secrets via Externa
 
 Legacy Sealed Secrets (`kubeseal`) are being phased out — use OpenBao/ESO for new secrets.
 Seal new secrets using the `kubeseal` task **only** for backwards compatibility.
+
+## Known Issues
+
+- **open-webui (app name `ollama`)**: `syncOptions` sets `ServerSideApply=true`, which makes ArgoCD's `ServerSideApply` dry-run reject the bound PVC on sync and block the app (`ComparisonError: spec is immutable after creation...`). The running pods are unaffected. Same pattern that killed the game apps earlier — drop `ServerSideApply=true` from `kubernetes/applications/ollama.yaml` (and keep `ignoreDifferences: [{jsonPointers: [/spec], kind: PersistentVolumeClaim}]`).
+- **Gatus app**: reports `Degraded` health in ArgoCD (route/backend issue — see `kubernetes/core/gatus/`), not a crash loop.

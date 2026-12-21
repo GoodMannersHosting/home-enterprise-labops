@@ -58,16 +58,18 @@ Here's the status of what's deployed and functioning:
 | Tool | Status |
 |------|--------|
 | [Prometheus Operator](https://github.com/prometheus-operator/prometheus-operator) | ✅ Working |
-| [Gatus](https://gatus.io/) | ✅ Working |
+| [Alloy](https://grafana.com/oss/alloy/) -> Mimir/Loki/Tempo | ✅ Working |
+| [Gatus](https://gatus.io/) | ⚠️ Degraded (HTTPRoute out of sync) |
 
 ### AI/ML Stack
 
 | Tool | Status |
 |------|--------|
 | [Open WebUI](https://github.com/open-webui/open-webui) | ✅ Working |
-| [LiteLLM Operator](https://github.com/BerriAI/litellm) | ✅ Working |
-| [LLM Router](https://github.com/litellm-ai/llm-router) | ✅ Working |
-| [ComfyUI](https://github.com/comfyanonymous/ComfyUI) | ✅ Working |
+| [LiteLLM Operator](https://github.com/home-operations/litellm-operator) | ✅ Working |
+| [LiteLLM Router](https://github.com/GoodMannersHosting/home-enterprise-labops/tree/main/kubernetes/services/llm-router) | ✅ Working |
+| [NVIDIA vLLM](https://github.com/vllm-project/vllm) | ✅ Working |
+| [Intel llama.cpp (intel-vl)](https://github.com/ggml-org/llama.cpp) | ✅ Working |
 
 ### Other Services
 
@@ -83,15 +85,13 @@ Here's the status of what's deployed and functioning:
 |------|--------|
 | Validating Admission Policies | ⚠️ In Progress |
 | [Fission](https://fission.io/) | ⚠️ In Progress |
-| Intel/NVIDIA GPU inference (llama.cpp) | ⚠️ In Progress |
 
 ### Not Started
 
 | Tool | Status |
 |------|--------|
 | Mutating Admission Webhooks | ❌ Not Started |
-| [Mimir](https://grafana.com/oss/mimir/) | ❌ Not Started |
-| [OpenTelemetry](https://opentelemetry.io/) | ❌ Not Started |
+| [OpenTelemetry](https://opentelemetry.io/) | ⚠️ Partial (router + java agents) |
 
 ## Technology Decisions
 
@@ -105,9 +105,12 @@ I spent a lot of time fighting with Proxmox and Cluster API. They're what I want
 
 It fits better for a homelab learning environment (and when I'm exhausted from a day at the office and my brain is cooked) where understanding what's happening matters more than the abstraction of an enterprise environment.
 
-### GPU inference with llama.cpp
+### GPU inference
 
-Both the Intel and NVIDIA GPU inference workloads use llama.cpp. The directory names still say vLLM (an artifact of "I'm sure I can get that working the way I want!"). llama.cpp is simpler to deploy, works across multiple GPU architectures, and uses far less memory. For experimenting and learning in a home lab, llama.cpp is far more practical than vLLM.
+The two GPU inference backends differ:
+
+- **NVIDIA (RTX 5090, quantumleap)** — `vllm/vllm-openai` serving Inkling-2-Mini. The `nvidia-vllm` directory name is historical.
+- **Intel (ARC B70 PRO, intellectual)** — llama.cpp SYCL (b11849) serving Qwen3-VL-8B-Instruct via Qwen3-VL Q4_K_M. The older `intel-llama` (Recursive Flint) and `intel-vllm` (Qwen3.6-35B-A3B) paths are both parked at `replicas: 0` as rollbacks, and must not both run at once (they share the one `gpu.intel.com/xe` device).
 
 ### Why LiteLLM + OpenWebUI for AI tooling?
 
