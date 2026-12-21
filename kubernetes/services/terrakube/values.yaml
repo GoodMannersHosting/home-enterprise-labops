@@ -272,6 +272,15 @@ ingress:
       external-dns.kubernetes.io/hostname: terrakube-reg.cloud.danmanners.com
       # Public via the home WAN address (see api above).
       external-dns.kubernetes.io/ttl: "300"
+      # Registry is OCI-conformant and requires auth — expect 401 from /v2/
+      # (same shape as the PowerDNS check).
+      gatus.home-operations.com/enabled: "true"
+      gatus.home-operations.com/endpoint: |-
+        name: Terrakube Registry
+        conditions:
+          - "[STATUS] == 401"
+        url: http://terrakube-registry-service.terrakube.svc.cluster.local:8075/v2/
+        method: GET
   # DEX is served under /dex on the API hostname (see httproute-api.yaml in
   # the chart); the DEX issuer URL is https://<api-domain>/dex.
   dex:
