@@ -5,7 +5,7 @@ provider:
   webhook:
     image:
       repository: ghcr.io/home-operations/external-dns-unifi-webhook
-      tag: 0.10.14@sha256:2d56637e230de7eaeda83388a79ec633c94910e77503141bc6a1a5492eecdd7e
+      tag: 0.11.0@sha256:663442f116d7b45546782bdf7ace50d05ac15cc630c7236d443d69593845e992
     env:
     - name: UNIFI_HOST
       value: https://10.3.0.1
