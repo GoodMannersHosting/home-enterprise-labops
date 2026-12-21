@@ -6,7 +6,7 @@ metadata:
   name: harbor
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.19.4
+    chartVersion: &chartVersion 1.20.0
 spec:
   destination:
     namespace: harbor
