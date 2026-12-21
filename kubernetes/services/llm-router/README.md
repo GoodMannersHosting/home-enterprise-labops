@@ -58,7 +58,7 @@ both need the proxy running against Postgres.
 
 The proxy's Postgres database lives on the shared cluster (`db-rw.database.svc.cluster.local`,
 owned by `../../core/database/`), not a dedicated one — same pattern as
-`open-webui`/`artifact-keeper`/`forgejo`/`keycloak`. Unlike those, though, the
+`open-webui`/`artifact-keeper`/`forgejo`. Unlike those, though, the
 `litellm` role and database are provisioned declaratively via CNPG's own CRDs
 instead of a `postgres-init` Job:
 

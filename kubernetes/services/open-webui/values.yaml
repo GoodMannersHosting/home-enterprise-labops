@@ -7,7 +7,7 @@ pipelines:
   enabled: false
 
 # -- A list of Ollama API endpoints. These can be added in lieu of automatically installing the Ollama Helm chart, or in addition to it.
-# ollamaUrls: [ "https://chat.goodmanners.services" ]
+# ollamaUrls: [ "https://ollama.cloud.danmanners.com" ]
 clusterDomain: cluster.local
 
 image:
@@ -89,7 +89,6 @@ extraResources:
     spec:
       hostnames:
         - ollama.cloud.danmanners.com
-        - chat.goodmanners.services
       parentRefs:
         - kind: Gateway
           group: gateway.networking.k8s.io
@@ -137,6 +136,6 @@ extraEnvVars:
   - name: "OPENID_PROVIDER_URL"
     value: "https://auth.goodmanners.services/application/o/open-web-ui/.well-known/openid-configuration"
   - name: "OPENID_REDIRECT_URI"
-    value: "https://chat.goodmanners.services/oauth/oidc/callback"
+    value: "https://ollama.cloud.danmanners.com/oauth/oidc/callback"
   - name: "WEBUI_URL"
-    value: "https://chat.goodmanners.services"
+    value: "https://ollama.cloud.danmanners.com"

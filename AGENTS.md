@@ -59,14 +59,14 @@ graph TD
 | Gatus | gatus | HTTP health monitoring |
 | Kopiur | kopiur-system | Scheduled backups (incl. game worlds) |
 | Fission | fission | Serverless functions |
-| Keycloak / Authentik | keycloak | In-cluster identity / SSO (Authentik upstream) |
+| Authentik | sso | External OIDC IdP — identity / SSO (in-cluster services integrate via OIDC) |
 | OpenBao | external | Secrets management (`keeper.goodmanners.services`) |
 | External Secrets | external-secrets | Syncs OpenBao keys → k8s secrets |
 | Terrakube | terrakube | Terraform/OpenTofu run platform (OIDC via DEX + Authentik) |
 | Trivy server | security | Malware / CVE scanning |
 | Sealed Secrets | sealed-secrets | Legacy secret encryption (being phased out) |
 
-**Games** (gaming namespace): valheim, valheim2, windrose, windrose-9a, palworld — Kopiur-backed nightly snapshots.
+**Games** (gaming namespace): valheim, valheim2, windrose, windrose-9a — Kopiur-backed nightly snapshots.
 
 ## LLM Infrastructure
 
