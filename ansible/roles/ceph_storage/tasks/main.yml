@@ -1,0 +1,13 @@
+---
+- name: Include RBD pools
+  ansible.builtin.include_tasks: rbd.yml
+
+- name: Include CephFS
+  ansible.builtin.include_tasks: cephfs.yml
+
+- name: Include RGW
+  ansible.builtin.include_tasks: rgw.yml
+
+- name: Include RGW STS federation
+  ansible.builtin.include_tasks: rgw_sts.yml
+  when: ceph_rgw_sts_enabled | bool

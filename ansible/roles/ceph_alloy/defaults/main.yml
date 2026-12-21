@@ -1,0 +1,19 @@
+---
+ceph_alloy_repo_url: https://rpm.grafana.com
+ceph_alloy_repo_gpgkey: https://rpm.grafana.com/gpg.key
+ceph_alloy_repo_gpg_fingerprint: B53AE77BADB630A683046005963FA27710458545
+ceph_alloy_package: alloy
+ceph_alloy_listen_address: 127.0.0.1:12345
+ceph_alloy_scrape_interval: 30s
+ceph_alloy_journal_max_age: 12h
+ceph_alloy_cluster_label: ceph
+ceph_alloy_loki_url: https://loki.cloud.witl.xyz/loki/api/v1/push
+ceph_alloy_mimir_url: https://mimir.cloud.witl.xyz/api/v1/push
+ceph_alloy_token_url: https://auth.cloud.witl.xyz/application/o/token/
+ceph_alloy_loki_scopes: [openid, tenant, "loki:write"]
+ceph_alloy_mimir_scopes: [openid, tenant, "mimir:write"]
+ceph_alloy_client_id: "{{ lookup('ansible.builtin.env', 'CEPH_ALLOY_CLIENT_ID') }}"
+ceph_alloy_client_secret: "{{ lookup('ansible.builtin.env', 'CEPH_ALLOY_CLIENT_SECRET') }}"
+ceph_alloy_config_dir: /etc/alloy
+ceph_alloy_secret_file: "{{ ceph_alloy_config_dir }}/m2m-client-secret"
+ceph_alloy_ceph_ca_file: "{{ ceph_alloy_config_dir }}/cephadm-ca.pem"

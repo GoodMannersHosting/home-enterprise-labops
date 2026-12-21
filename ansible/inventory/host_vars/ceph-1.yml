@@ -1,0 +1,9 @@
+---
+ceph_osd_devices:
+  - /dev/disk/by-id/wwn-0x5000c500d367fc0b
+  - /dev/disk/by-id/wwn-0x5000c500d3681897
+  - /dev/disk/by-id/wwn-0x5000c500d368196f
+ceph_osd_serials:
+  - WJC0F6TM0000E1126X0A
+  - WJC0F6CF0000D04906QZ
+  - WJC0F6CJ0000E11212GG

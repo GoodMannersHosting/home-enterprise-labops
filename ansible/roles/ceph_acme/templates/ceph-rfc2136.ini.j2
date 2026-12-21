@@ -1,0 +1,6 @@
+dns_rfc2136_server = {{ ceph_acme_dns_ip }}
+dns_rfc2136_port = 53
+dns_rfc2136_name = {{ ceph_acme_tsig_name }}.
+dns_rfc2136_secret = {{ ceph_acme_tsig_secret }}
+dns_rfc2136_algorithm = HMAC-SHA256
+dns_rfc2136_sign_query = true

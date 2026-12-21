@@ -1,0 +1,180 @@
+---
+- name: Require SSO inputs
+  ansible.builtin.assert:
+    that:
+      - ceph_mgmt_fqdn | length > 0
+      - ceph_oidc_client_id | length > 0
+      - ceph_oidc_client_secret | length > 0
+      - ceph_oidc_issuer_url is match('https://')
+    fail_msg: >-
+      Set ceph_mgmt_fqdn, ceph_oidc_client_id and ceph_oidc_issuer_url, and export
+      CEPH_OIDC_CLIENT_SECRET (for example from OpenBao) before running.
+    quiet: true
+  when: ceph_oidc_enabled | bool
+
+- name: Choose the gateway certificate source
+  ansible.builtin.include_role:
+    name: ceph_acme
+    tasks_from: cert_source.yml
+  vars:
+    ceph_acme_lookup:
+      cert_name: mgmt_gateway_ssl_cert
+      service: mgmt-gateway
+      service_scoped: false
+
+- name: Describe the management gateway
+  ansible.builtin.set_fact:
+    ceph_sso_base_url: "https://{{ ceph_mgmt_fqdn }}{{ '' if ceph_mgmt_port | int == 443 else ':' ~ ceph_mgmt_port }}"
+    ceph_sso_gateway_spec:
+      service_type: mgmt-gateway
+      placement:
+        hosts: "{{ ceph_mgmt_hosts }}"
+      spec: >-
+        {{ {
+             'port': ceph_mgmt_port | int,
+             'ssl': true,
+             'certificate_source': ceph_acme_cert_source,
+             'ssl_protocols': ['TLSv1.2', 'TLSv1.3'],
+             'enable_auth': false
+           } | combine({'custom_sans': [ceph_mgmt_fqdn] | select | list} if ceph_acme_cert_source == 'cephadm-signed' else {}) }}
+
+- name: Look for an existing oauth2-proxy service
+  ansible.builtin.command: ceph orch ls --service_type oauth2-proxy --format json
+  register: ceph_sso_proxy_ls
+  changed_when: false
+  no_log: true
+
+
+- name: Deploy the management gateway before oauth2-proxy exists
+  ceph.automation.ceph_orch_apply:
+    spec: "{{ ceph_sso_gateway_spec | to_nice_yaml }}"
+  when: >-
+    not (ceph_oidc_enabled | bool) or
+    (ceph_sso_proxy_ls.stdout | default('[]', true) | trim)[:1] != '[' or
+    (ceph_sso_proxy_ls.stdout | from_json | length == 0)
+
+- name: Enable OIDC login
+  when: ceph_oidc_enabled | bool
+  block:
+    - name: Deploy oauth2-proxy against the IdP
+      ceph.automation.ceph_orch_apply:
+        spec: "{{ ceph_sso_proxy_spec | to_nice_yaml }}"
+      vars:
+        ceph_sso_proxy_spec:
+          service_type: oauth2-proxy
+          placement:
+            hosts: "{{ ceph_mgmt_hosts }}"
+          spec:
+            https_address: "0.0.0.0:4180"
+            provider_display_name: "{{ ceph_oidc_provider_name }}"
+            client_id: "{{ ceph_oidc_client_id }}"
+            client_secret: "{{ ceph_oidc_client_secret }}"
+            oidc_issuer_url: "{{ ceph_oidc_issuer_url }}"
+            redirect_url: "{{ ceph_sso_base_url }}/oauth2/callback"
+            scope: "{{ ceph_oidc_scope }}"
+            allowlist_domains:
+              - "{{ ceph_mgmt_fqdn }}"
+          extra_entrypoint_args: >-
+            {{ ['--oidc-groups-claim=roles']
+               + (ceph_oidc_allowed_roles | map('regex_replace', '^', '--allowed-group=') | list)
+               + (['--insecure-oidc-allow-unverified-email=true'] if ceph_oidc_allow_unverified_email | bool else []) }}
+      no_log: true
+      register: ceph_sso_proxy_apply
+      notify: Redeploy oauth2-proxy
+
+    - name: Redeploy oauth2-proxy so a pinned daemon picks up the new spec
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for an oauth2-proxy daemon started after the spec change
+      ansible.builtin.command: ceph orch ps --service_name oauth2-proxy --refresh --format json
+      register: ceph_sso_proxy_ps
+      changed_when: false
+      retries: 30
+      delay: 10
+      until: >-
+        ceph_sso_proxy_ps.rc == 0 and
+        (ceph_sso_proxy_ps.stdout | from_json
+         | selectattr('status_desc', 'equalto', 'running')
+         | selectattr('started', 'defined')
+         | selectattr('started', '>', ceph_sso_proxy_apply.end | default('') | replace(' ', 'T'))
+         | list | length) > 0
+      when:
+        - ceph_sso_proxy_apply is changed
+        - not ansible_check_mode
+
+    - name: Turn on authentication at the management gateway
+      ceph.automation.ceph_orch_apply:
+        spec: "{{ ceph_sso_gateway_spec | combine({'spec': {'enable_auth': true}}, recursive=true) | to_nice_yaml }}"
+
+    - name: Read dashboard SSO status
+      ansible.builtin.command: ceph dashboard sso status
+      register: ceph_sso_status
+      changed_when: false
+
+    - name: Enable OAuth2 SSO in the dashboard
+      ansible.builtin.command: ceph dashboard sso enable oauth2
+      register: ceph_sso_enable
+      when: "'enabled' not in ceph_sso_status.stdout or 'oauth2' not in (ceph_sso_status.stdout | lower)"
+      changed_when: true
+      retries: 18
+      delay: 10
+      until: ceph_sso_enable.rc == 0
+
+- name: Wait for the gateway daemons
+  ansible.builtin.command: ceph orch ps --service_name {{ item }} --format json
+  loop:
+    - mgmt-gateway
+    - oauth2-proxy
+  register: ceph_sso_daemons
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: >-
+    ceph_sso_daemons.rc == 0 and
+    (ceph_sso_daemons.stdout | from_json | selectattr('status_desc', 'equalto', 'running') | list | length) > 0
+  when:
+    - ceph_mgmt_pin_daemons | bool
+    - not ansible_check_mode
+    - item == 'mgmt-gateway' or (ceph_oidc_enabled | bool)
+
+- name: Read gateway service specs
+  ansible.builtin.command: ceph orch ls --service_name {{ item }} --format json
+  loop:
+    - mgmt-gateway
+    - oauth2-proxy
+  register: ceph_sso_specs
+  changed_when: false
+  check_mode: false
+  when: ceph_mgmt_pin_daemons | bool
+  no_log: true
+
+
+- name: Pin gateway daemons to stop the 21.2.0 reconfigure loop
+  ansible.builtin.command: ceph orch set-unmanaged {{ item.item }}
+  loop: "{{ ceph_sso_specs.results | default([]) | rejectattr('skipped', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: (item.stdout | from_json | first | default({})).unmanaged | default(false) is false and (item.stdout | from_json | length) > 0
+  changed_when: true
+  no_log: true
+
+- name: Move the gateway to post-quantum capable images
+  ansible.builtin.include_role:
+    name: ceph_bootstrap
+    tasks_from: container_image.yml
+  loop: >-
+    {{ [{'key': 'nginx', 'service': 'mgmt-gateway', 'daemon_type': 'mgmt-gateway'}]
+       + ([{'key': 'oauth2_proxy', 'service': 'oauth2-proxy', 'daemon_type': 'oauth2-proxy'}] if ceph_oidc_enabled | bool else []) }}
+  loop_control:
+    loop_var: ceph_bootstrap_image
+    label: "{{ ceph_bootstrap_image.key }}"
+
+- name: Require hybrid post-quantum TLS on the dashboard gateway
+  ansible.builtin.include_role:
+    name: ceph_bootstrap
+    tasks_from: pq_tls.yml
+  vars:
+    ceph_bootstrap_pq_endpoint:
+      name: "{{ ceph_mgmt_fqdn }}"
+      address: "{{ hostvars[ceph_mgmt_hosts | first]['ansible_host'] | default(ceph_mgmt_hosts | first) }}:{{ ceph_mgmt_port }}"
+  when: not ansible_check_mode

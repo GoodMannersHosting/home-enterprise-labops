@@ -1,0 +1,30 @@
+---
+- name: Create RBD pools
+  ceph.automation.ceph_pool:
+    name: "{{ item.name }}"
+    application: rbd
+    pool_type: replicated
+    size: "{{ item.size | default(3) }}"
+    min_size: "{{ item.min_size | default(2) }}"
+    pg_autoscale_mode: "on"
+    target_size_ratio: "{{ item.target_size_ratio | default(omit) }}"
+  loop: "{{ ceph_rbd_pools }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check which RBD pools are initialized
+  ansible.builtin.command: rados --pool {{ item.name }} stat rbd_info
+  loop: "{{ ceph_rbd_pools }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: ceph_storage_rbd_info
+  changed_when: false
+  failed_when: false
+
+- name: Initialize RBD pools
+  ansible.builtin.command: rbd pool init {{ item.item.name }}
+  loop: "{{ ceph_storage_rbd_info.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.rc != 0
+  changed_when: true

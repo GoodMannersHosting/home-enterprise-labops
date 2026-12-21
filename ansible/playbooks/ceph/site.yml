@@ -1,0 +1,24 @@
+---
+- name: Prepare hosts
+  ansible.builtin.import_playbook: prepare.yml
+
+- name: Bootstrap cluster
+  ansible.builtin.import_playbook: bootstrap.yml
+
+- name: Deploy OSDs
+  ansible.builtin.import_playbook: osds.yml
+
+- name: Issue ACME certificates
+  ansible.builtin.import_playbook: acme.yml
+
+- name: Provision storage
+  ansible.builtin.import_playbook: storage.yml
+
+- name: Configure SSO
+  ansible.builtin.import_playbook: sso.yml
+
+- name: Ship logs and metrics
+  ansible.builtin.import_playbook: observability.yml
+
+- name: Report status
+  ansible.builtin.import_playbook: status.yml

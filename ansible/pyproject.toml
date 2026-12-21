@@ -1,0 +1,16 @@
+[project]
+name = "helo-ansible"
+version = "0.1.0"
+description = "Ansible tooling for HELO bare-metal hosts"
+requires-python = ">=3.13"
+dependencies = [
+    "ansible-core~=2.22.0",
+]
+
+[dependency-groups]
+dev = [
+    "ansible-lint>=26.0.0",
+]
+
+[tool.uv]
+package = false

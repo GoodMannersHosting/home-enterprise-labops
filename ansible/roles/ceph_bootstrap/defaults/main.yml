@@ -1,0 +1,18 @@
+---
+ceph_bootstrap_ssh_user: cephadm
+ceph_bootstrap_ssh_key: /root/.ssh/ceph-cephadm
+ceph_bootstrap_spec: /root/ceph-cluster-spec.yml
+ceph_bootstrap_conf: /root/ceph-initial.conf
+ceph_bootstrap_secrets_dir: "{{ inventory_dir }}/../.secrets"
+ceph_bootstrap_dashboard_password_file: "{{ ceph_bootstrap_secrets_dir }}/ceph-dashboard-{{ inventory_hostname }}"
+ceph_bootstrap_global_config:
+  auth_allow_insecure_global_id_reclaim: "false"
+  ms_cluster_mode: secure
+  ms_service_mode: secure
+  ms_client_mode: secure
+  ms_mon_cluster_mode: secure
+  ms_mon_service_mode: secure
+  ms_mon_client_mode: secure
+  mon_allow_pool_delete: "false"
+  osd_pool_default_size: "3"
+  osd_pool_default_min_size: "2"

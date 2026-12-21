@@ -1,0 +1,25 @@
+---
+- name: Validate requested OSD devices
+  hosts: ceph
+  become: true
+  any_errors_fatal: true
+  roles:
+    - ceph_osd
+
+- name: Deploy encrypted OSDs
+  hosts: ceph_bootstrap
+  become: true
+  any_errors_fatal: true
+  module_defaults:
+    group/ceph.automation.ceph_cli:
+      use_cephadm: false
+  tasks:
+    - name: Require a bootstrapped cluster
+      ansible.builtin.include_role:
+        name: ceph_bootstrap
+        tasks_from: require_cluster.yml
+
+    - name: Apply OSD specifications
+      ansible.builtin.include_role:
+        name: ceph_osd
+        tasks_from: apply.yml

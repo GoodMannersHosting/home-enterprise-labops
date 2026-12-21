@@ -1,0 +1,135 @@
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+prometheus.exporter.unix "node" { }
+
+discovery.relabel "node" {
+  targets = prometheus.exporter.unix.node.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = constants.hostname
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "integrations/node_exporter"
+  }
+}
+
+prometheus.scrape "node" {
+  targets         = discovery.relabel.node.output
+  scrape_interval = "{{ ceph_alloy_scrape_interval }}"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.scrape "ceph_mgr" {
+  targets = [{
+    "__address__" = "127.0.0.1:9283",
+    "instance"    = constants.hostname,
+    "job"         = "ceph-mgr",
+  }]
+  honor_labels    = true
+  scrape_interval = "{{ ceph_alloy_scrape_interval }}"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.scrape "ceph_exporter" {
+  targets = [{
+    "__address__" = "{{ ansible_facts['default_ipv4']['address'] }}:9926",
+    "instance"    = constants.hostname,
+    "job"         = "ceph-exporter",
+  }]
+  scheme          = "https"
+  honor_labels    = true
+  scrape_interval = "{{ ceph_alloy_scrape_interval }}"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+
+  tls_config {
+    ca_file = "{{ ceph_alloy_ceph_ca_file }}"
+  }
+}
+
+prometheus.remote_write "mimir" {
+  external_labels = {
+    cluster = "{{ ceph_alloy_cluster_label }}",
+  }
+
+  endpoint {
+    url = "{{ ceph_alloy_mimir_url }}"
+
+    oauth2 {
+      token_url          = "{{ ceph_alloy_token_url }}"
+      client_id          = "{{ ceph_alloy_client_id }}"
+      client_secret_file = "{{ ceph_alloy_secret_file }}"
+      scopes             = {{ ceph_alloy_mimir_scopes | to_json }}
+      endpoint_params    = { "grant_type" = "client_credentials" }
+    }
+  }
+}
+
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    regex         = "ceph-[0-9a-f-]+@([^.]+)\\..*\\.service"
+    target_label  = "ceph_daemon_type"
+  }
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    regex         = "ceph-[0-9a-f-]+@(.+)\\.service"
+    target_label  = "ceph_daemon"
+  }
+
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "syslog_identifier"
+  }
+
+  rule {
+    source_labels = ["__journal__transport"]
+    target_label  = "transport"
+  }
+}
+
+loki.source.journal "system" {
+  forward_to    = [loki.write.loki.receiver]
+  relabel_rules = loki.relabel.journal.rules
+  max_age       = "{{ ceph_alloy_journal_max_age }}"
+  labels        = {
+    host = constants.hostname,
+    job  = "systemd-journal",
+  }
+}
+
+loki.write "loki" {
+  external_labels = {
+    cluster = "{{ ceph_alloy_cluster_label }}",
+  }
+
+  endpoint {
+    url = "{{ ceph_alloy_loki_url }}"
+
+    oauth2 {
+      token_url          = "{{ ceph_alloy_token_url }}"
+      client_id          = "{{ ceph_alloy_client_id }}"
+      client_secret_file = "{{ ceph_alloy_secret_file }}"
+      scopes             = {{ ceph_alloy_loki_scopes | to_json }}
+      endpoint_params    = { "grant_type" = "client_credentials" }
+    }
+  }
+}

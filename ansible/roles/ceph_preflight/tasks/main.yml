@@ -1,0 +1,88 @@
+---
+- name: Require Rocky Linux 10
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Rocky'
+      - ansible_facts['distribution_major_version'] == '10'
+      - ansible_facts['architecture'] == 'x86_64'
+    fail_msg: >-
+      {{ inventory_hostname }} runs {{ ansible_facts['distribution'] }}
+      {{ ansible_facts['distribution_version'] }} {{ ansible_facts['architecture'] }}
+    quiet: true
+
+- name: Require the OS hostname to match the inventory name
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['hostname'] == inventory_hostname
+    fail_msg: >-
+      OS hostname is {{ ansible_facts['hostname'] }} but the inventory name is {{ inventory_hostname }}.
+      cephadm adds hosts by their exact hostname. Reinstall with ceph.hostname={{ inventory_hostname }}
+      or fix DHCP option 12, or rename the inventory entry.
+    quiet: true
+
+- name: Require the inventory address to be the default-route address
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['default_ipv4'].address is defined
+      - ansible_facts['default_ipv4'].address == ansible_host
+    fail_msg: "{{ inventory_hostname }} default IPv4 is {{ ansible_facts['default_ipv4'].address | default('unset') }}, inventory has {{ ansible_host }}"
+    quiet: true
+
+- name: Require SELinux enforcing
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['selinux'].status == 'enabled'
+      - ansible_facts['selinux'].mode == 'enforcing'
+    quiet: true
+
+- name: Require the kickstart filesystem layout
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['mounts'] | selectattr('mount', 'equalto', item) | list | length == 1
+    fail_msg: "{{ item }} is not a separate mount on {{ inventory_hostname }}"
+    quiet: true
+  loop:
+    - /var/lib/ceph
+    - /var/lib/containers
+    - /var/log
+
+- name: Collect service state
+  ansible.builtin.service_facts:
+
+- name: Require base services running
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services[item].state == 'running'
+    fail_msg: "{{ item }} is not running on {{ inventory_hostname }}"
+    quiet: true
+  loop:
+    - chronyd.service
+    - firewalld.service
+    - sshd.service
+    - auditd.service
+
+- name: Look up the cephadm service account
+  ansible.builtin.getent:
+    database: passwd
+    key: cephadm
+
+- name: Require the cephadm sudoers drop-in
+  ansible.builtin.stat:
+    path: /etc/sudoers.d/20-cephadm
+  register: ceph_preflight_sudoers
+  failed_when: not ceph_preflight_sudoers.stat.exists
+
+- name: Wait for chrony to synchronize
+  ansible.builtin.command: chronyc -n waitsync 30 0.5
+  changed_when: false
+
+- name: Require every node on the same public network
+  ansible.builtin.assert:
+    that:
+      - groups['ceph'] | map('extract', hostvars, 'ceph_effective_public_network') | unique | length == 1
+    fail_msg: >-
+      Nodes derive different public networks:
+      {{ dict(groups['ceph'] | zip(groups['ceph'] | map('extract', hostvars, 'ceph_effective_public_network'))) }}.
+      Set ceph_public_network explicitly to a CIDR that covers all three.
+    quiet: true
+  run_once: true

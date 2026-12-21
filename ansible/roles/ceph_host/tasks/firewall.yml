@@ -1,0 +1,200 @@
+---
+- name: Stop NetworkManager from auto-activating new interfaces
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/90-ceph-no-auto-default.conf
+    content: |
+      [main]
+      no-auto-default=*
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload NetworkManager
+
+- name: List NetworkManager connections
+  ansible.builtin.command: nmcli -t -f NAME,TYPE,DEVICE,AUTOCONNECT connection show
+  register: ceph_host_nm_all
+  changed_when: false
+  check_mode: false
+
+- name: Split NetworkManager connections
+  ansible.builtin.set_fact:
+    ceph_host_nm_connections: >-
+      {{ ceph_host_nm_all.stdout_lines
+         | map('split', ':')
+         | rejectattr('1', 'equalto', 'loopback')
+         | list }}
+
+- name: Require a connection profile on the management interface
+  ansible.builtin.assert:
+    that:
+      - ceph_host_nm_connections | selectattr('2', 'equalto', ansible_facts['default_ipv4'].interface) | list | length == 1
+    fail_msg: "No NetworkManager profile is active on {{ ansible_facts['default_ipv4'].interface }}"
+    quiet: true
+
+- name: Bind each connection to its firewalld zone
+  community.general.nmcli:
+    conn_name: "{{ item.0 }}"
+    type: ethernet
+    zone: "{{ 'public' if item.2 == ansible_facts['default_ipv4'].interface else 'drop' }}"
+    autoconnect: "{{ item.3 == 'yes' }}"
+    state: present
+  loop: "{{ ceph_host_nm_connections | selectattr('1', 'equalto', '802-3-ethernet') | list }}"
+  loop_control:
+    label: "{{ item.0 }} -> {{ 'public' if item.2 == ansible_facts['default_ipv4'].interface else 'drop' }}"
+  notify: Reload firewalld
+
+- name: Create the Ceph cluster and web zones
+  ansible.posix.firewalld:
+    zone: "{{ item }}"
+    permanent: true
+    state: present
+  loop:
+    - "{{ ceph_firewall_zone }}"
+    - "{{ ceph_web_zone }}"
+  notify: Reload firewalld
+
+- name: Apply zone bindings before adding runtime rules
+  ansible.builtin.meta: flush_handlers
+
+- name: Bind the allowed Ceph sources to the cluster zone
+  ansible.posix.firewalld:
+    zone: "{{ ceph_firewall_zone }}"
+    source: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ ceph_firewall_sources }}"
+
+- name: Allow SSH and Ceph daemons from the cluster zone
+  ansible.posix.firewalld:
+    zone: "{{ ceph_firewall_zone }}"
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop:
+    - ssh
+    - ceph-mon
+    - ceph
+
+- name: Allow ports cephadm does not open itself in the cluster zone
+  ansible.posix.firewalld:
+    zone: "{{ ceph_firewall_zone }}"
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ ceph_cluster_extra_ports }}"
+
+- name: Allow VRRP between keepalived peers in the cluster zone
+  ansible.posix.firewalld:
+    zone: "{{ ceph_firewall_zone }}"
+    protocol: vrrp
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Keep SSH reachable from web-zone sources
+  ansible.posix.firewalld:
+    zone: "{{ ceph_web_zone }}"
+    service: ssh
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Allow only HTTPS to the dashboard gateway and RGW from the web zone
+  ansible.posix.firewalld:
+    zone: "{{ ceph_web_zone }}"
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ ceph_web_ports }}"
+
+- name: Read current web-zone ports
+  ansible.posix.firewalld_info:
+    zones:
+      - "{{ ceph_web_zone }}"
+  register: ceph_host_fw_web_ports
+
+- name: Remove web-zone ports that are no longer allowed
+  ansible.posix.firewalld:
+    zone: "{{ ceph_web_zone }}"
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ ceph_host_fw_web_ports.firewalld_info.zones[ceph_web_zone].ports | map('join', '/') | difference(ceph_web_ports) }}"
+
+- name: Read current zone sources
+  ansible.posix.firewalld_info:
+    zones:
+      - "{{ ceph_firewall_zone }}"
+      - "{{ ceph_web_zone }}"
+  register: ceph_host_fw_sources
+
+- name: Remove sources that are no longer allowed
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    source: "{{ item.source }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: >-
+    {{ (ceph_host_fw_sources.firewalld_info.zones[ceph_firewall_zone].sources | difference(ceph_firewall_sources)
+        | map('community.general.dict_kv', 'source') | map('combine', {'zone': ceph_firewall_zone}) | list)
+       + (ceph_host_fw_sources.firewalld_info.zones[ceph_web_zone].sources | difference(ceph_web_sources)
+        | map('community.general.dict_kv', 'source') | map('combine', {'zone': ceph_web_zone}) | list) }}
+  loop_control:
+    label: "{{ item.zone }} -{{ item.source }}"
+
+- name: Bind web-only sources to the web zone
+  ansible.posix.firewalld:
+    zone: "{{ ceph_web_zone }}"
+    source: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ ceph_web_sources }}"
+
+- name: Read firewalld state
+  ansible.posix.firewalld_info:
+    zones:
+      - public
+      - drop
+      - "{{ ceph_firewall_zone }}"
+      - "{{ ceph_web_zone }}"
+  register: ceph_host_fw
+
+- name: Make the cluster zone the default so cephadm opens ports only to allowed sources
+  ansible.builtin.command: firewall-cmd --set-default-zone={{ ceph_firewall_zone }}
+  when: ceph_host_fw.firewalld_info.default_zone != ceph_firewall_zone
+  changed_when: true
+
+- name: Read firewalld state after the change
+  ansible.posix.firewalld_info:
+    zones:
+      - public
+      - drop
+      - "{{ ceph_firewall_zone }}"
+      - "{{ ceph_web_zone }}"
+  register: ceph_host_fw
+
+- name: Require fail-closed zone bindings
+  ansible.builtin.assert:
+    that:
+      - ceph_host_fw.firewalld_info.default_zone == ceph_firewall_zone
+      - ansible_facts['default_ipv4'].interface in ceph_host_fw.firewalld_info.zones['public'].interfaces
+      - ceph_host_fw.firewalld_info.zones[ceph_firewall_zone].interfaces | length == 0
+      - ceph_host_fw.firewalld_info.zones[ceph_firewall_zone].sources | sort == ceph_firewall_sources | sort
+      - ceph_host_fw.firewalld_info.zones[ceph_web_zone].interfaces | length == 0
+      - ceph_host_fw.firewalld_info.zones[ceph_web_zone].sources | sort == ceph_web_sources | sort
+      - ceph_host_fw.firewalld_info.zones[ceph_web_zone].services == ['ssh']
+      - ceph_host_fw.firewalld_info.zones[ceph_web_zone].ports | map('join', '/') | sort == ceph_web_ports | sort
+    fail_msg: >-
+      default={{ ceph_host_fw.firewalld_info.default_zone }}
+      public={{ ceph_host_fw.firewalld_info.zones['public'].interfaces }}
+      drop={{ ceph_host_fw.firewalld_info.zones['drop'].interfaces }}
+      {{ ceph_firewall_zone }}={{ ceph_host_fw.firewalld_info.zones[ceph_firewall_zone].interfaces }}
+      sources={{ ceph_host_fw.firewalld_info.zones[ceph_firewall_zone].sources }}
+    quiet: true

@@ -1,0 +1,7 @@
+---
+- name: Verify Ceph hosts match the kickstart baseline
+  hosts: ceph
+  become: true
+  any_errors_fatal: true
+  roles:
+    - ceph_preflight

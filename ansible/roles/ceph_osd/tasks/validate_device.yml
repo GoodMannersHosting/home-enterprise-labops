@@ -1,0 +1,32 @@
+---
+- name: Describe {{ ceph_osd_probe.item }}
+  ansible.builtin.set_fact:
+    ceph_osd_disk: "{{ (ceph_osd_probe.stdout | from_json).blockdevices | first }}"
+
+- name: Refuse the operating system disk
+  ansible.builtin.assert:
+    that:
+      - ceph_osd_disk.type == 'disk'
+      - ceph_osd_disk.path not in ceph_osd_os_disks.stdout_lines
+    fail_msg: "{{ ceph_osd_probe.item }} ({{ ceph_osd_disk.path }}) is not a whole data disk"
+    quiet: true
+
+- name: Apply the OSD device safety policy
+  ansible.builtin.assert:
+    that:
+      - not (ceph_osd_disk.rm | bool)
+      - not (ceph_osd_disk.ro | bool)
+      - ceph_osd_disk.tran in ceph_osd_allowed_transports
+      - ceph_osd_disk.size | int >= ceph_osd_min_size_bytes | int
+      - ceph_osd_disk.serial in ceph_osd_serials
+      - (ceph_osd_zap | bool) or (ceph_osd_disk.children is not defined and not ceph_osd_disk.fstype)
+    fail_msg: >-
+      {{ ceph_osd_probe.item }} -> {{ ceph_osd_disk.path }}
+      size={{ ceph_osd_disk.size }} rota={{ ceph_osd_disk.rota }} tran={{ ceph_osd_disk.tran }}
+      serial={{ ceph_osd_disk.serial }} fstype={{ ceph_osd_disk.fstype }}
+      children={{ ceph_osd_disk.children | default([]) | map(attribute='path') | list }}
+    quiet: true
+
+- name: Record the resolved device path
+  ansible.builtin.set_fact:
+    ceph_osd_real_paths: "{{ ceph_osd_real_paths | default([]) + [ceph_osd_disk.path] }}"
