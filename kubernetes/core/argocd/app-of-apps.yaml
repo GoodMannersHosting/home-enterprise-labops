@@ -13,4 +13,7 @@ spec:
     - repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
       targetRevision: main
       path: kubernetes/applications
-      directory: {} # recurse: true # We don't want to dive into the disabled directory
+      # Directory source, auto-detected (plain manifests). Default behaviour is
+      # root-of-path only, so files in subdirectories (e.g. disabled/) are never
+      # rendered. Explicitly setting `directory: {}` adds nothing and leaves a
+      # phantom diff between the live and desired manifests — leave it out.
