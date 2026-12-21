@@ -36,6 +36,8 @@ spec:
     automated:
       prune: true
       selfHeal: true
-    syncOptions:
-      - ServerSideApply=true
+    # No ServerSideApply=true: the open-webui chart renders the PVC without
+    # spec.volumeName, which the server-side apply dry-run rejects for a
+    # live bound PVC (spec immutable). The PVC /spec ignore above covers
+    # the diff side; client-side apply leaves bound volumeNames untouched.
 
