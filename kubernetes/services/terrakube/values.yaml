@@ -158,6 +158,10 @@ api:
 executor:
   version: "2.33.3"
   enabled: true
+  # Keep env-based secret mounting (4.7.20 defaults to the file-based
+  # in-memory emptyDir volume, which requires executor >= 2.34.0; this chart
+  # pins 2.33.3, so that path crashes on ${InternalSecret} and refuses to boot).
+  emptyDirSecret: false
   # terrakube-executor-secrets comes from the terrakube-executor ExternalSecret.
   existingSecret: true
   # One executor pod runs one job at a time; size up if concurrent runs grow.
