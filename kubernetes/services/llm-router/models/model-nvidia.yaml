@@ -34,6 +34,8 @@ spec:
       active_parameters: 3.4B
       architecture: looped_moe
       kv_cache_dtype: fp8
-      reasoning: true
+      # LiteLLM reads model_info.supports_reasoning (not "reasoning"); the old
+      # "reasoning: true" key was inert and left Pi with incomplete metadata.
+      supports_reasoning: true
       supports_tool_choice: true
       deployment_gpu: RTX_5090

@@ -31,3 +31,6 @@ spec:
       serving_engine: vllm
       quantization: sym_int4
       served_context_tokens: 131072
+      # Thinking mode is ON by default in this model's chat template (see
+      # intel-vllm/values.yaml).
+      supports_reasoning: true
