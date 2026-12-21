@@ -84,7 +84,7 @@ extraResources:
           name: Open WebUI
           conditions:
             - "[STATUS] == 200"
-          url: http://open-webui.aiml.svc.cluster.local/status
+          url: http://ollama-open-webui.aiml.svc.cluster.local/status
           method: GET
     spec:
       hostnames:
