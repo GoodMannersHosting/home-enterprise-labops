@@ -34,7 +34,7 @@ domainFilters:
 - "capi-core.homelab.danmanners.com"
 initContainers:
 - name: wait-for-powerdns
-  image: docker.io/library/alpine:3.24
+  image: docker.io/library/alpine:3.25
   env:
   - name: EXTERNAL_DNS_DOMAIN_FILTER
     value: "cloud.danmanners.com,capi-core.homelab.danmanners.com"
