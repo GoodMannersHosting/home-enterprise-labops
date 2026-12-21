@@ -13,8 +13,8 @@ spec:
       # and re-deploying the application. Needed to re-associate the original
       # volume/pv to avoid data loss.
     - kind: PersistentVolumeClaim
-      jqPathExpressions:
-        - .spec
+      jsonPointers:
+        - /spec
   destination:
     namespace: aiml
     server: https://kubernetes.default.svc
@@ -38,5 +38,4 @@ spec:
       selfHeal: true
     syncOptions:
       - ServerSideApply=true
-      - RespectIgnoreDifferences=true
 
