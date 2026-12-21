@@ -81,7 +81,7 @@ controllers:
       backup:
         image:
           repository: docker.io/library/alpine
-          tag: "3.24"
+          tag: "3.25"
           pullPolicy: "IfNotPresent"
         securityContext:
           allowPrivilegeEscalation: false
