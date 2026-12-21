@@ -29,3 +29,6 @@ spec:
       serving_engine: llama.cpp
       quantization: Q4_K_M
       served_context_tokens: 32768
+      # Qwen3-VL Instruct is the non-thinking edition (the "Thinking" variant
+      # ships separately); plain llama.cpp with no reasoning parser.
+      supports_reasoning: false

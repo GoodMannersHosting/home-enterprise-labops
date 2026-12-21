@@ -31,3 +31,6 @@ spec:
       serving_engine: llama.cpp
       quantization: Q4_K_L
       served_context_tokens: 262144
+      # Nanbeige4.3's chat template carries thinking support (<think>/reasoning_content);
+      # model-driven, not always-on - mirrored from the deployment comment in values.yaml.
+      supports_reasoning: true
