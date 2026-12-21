@@ -1,0 +1,13 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.config.k8s.io/kustomization_v1beta1.json
+# Danger-Million course scaffold. The Application was removed — its source
+# path (danger-million/applications) doesn't exist in the education repo —
+# so this namespace keeps only the governance resources the protection
+# policies deliberately exempt from deletion.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - quotas
+  - rbac.yaml
