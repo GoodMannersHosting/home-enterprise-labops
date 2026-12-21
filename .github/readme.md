@@ -45,6 +45,7 @@ Here's the status of what's deployed and functioning:
 | [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets) | ✅ Working |
 | [External Secrets Operator](https://github.com/external-secrets/external-secrets) | ✅ Working |
 | [Authentik](https://www.authentik.io/) | ✅ Working |
+| [Validating Admission Policies](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/) | ✅ Working |
 
 ### Storage & Data
 
@@ -59,7 +60,7 @@ Here's the status of what's deployed and functioning:
 |------|--------|
 | [Prometheus Operator](https://github.com/prometheus-operator/prometheus-operator) | ✅ Working |
 | [Alloy](https://grafana.com/oss/alloy/) -> Mimir/Loki/Tempo | ✅ Working |
-| [Gatus](https://gatus.io/) | ⚠️ Degraded (HTTPRoute out of sync) |
+| [Gatus](https://gatus.io/) | ✅ Working |
 
 ### AI/ML Stack
 
@@ -77,21 +78,22 @@ Here's the status of what's deployed and functioning:
 |------|--------|
 | [Harbor](https://goharbor.io/) | ✅ Working |
 | [Argo Workflows](https://github.com/argoproj/argo-workflows) | ✅ Working |
+| [Terrakube](https://terrakube.com/) | ✅ Working |
+| [Forgejo](https://forgejo.org/) | ✅ Working |
+| [Fission](https://fission.io/) | ✅ Working |
 | Valheim Server | ✅ Working |
 
 ### In Progress
 
 | Tool | Status |
 |------|--------|
-| Validating Admission Policies | ⚠️ In Progress |
-| [Fission](https://fission.io/) | ⚠️ In Progress |
+| [OpenTelemetry](https://opentelemetry.io/) | ⚠️ Partial (router + java agents) |
 
 ### Not Started
 
 | Tool | Status |
 |------|--------|
 | Mutating Admission Webhooks | ❌ Not Started |
-| [OpenTelemetry](https://opentelemetry.io/) | ⚠️ Partial (router + java agents) |
 
 ## Technology Decisions
 

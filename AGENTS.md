@@ -21,7 +21,7 @@ graph TD
     LiteLLM --> M4Pro[Bonsai/GPTOSS - Mac Mini M4 Pro]
     LiteLLM --> Hosted[Hosted APIs]
 
-    Services --> Games[Valheim/Windrose/Palworld]
+    Services --> Games[Valheim/Windrose/Windrose 9A]
     Services --> Monitoring[Alloy -> Mimir/Loki/Tempo + Gatus]
     Services --> Harbor[Harbor Registry]
     Services --> Forgejo[Forgejo CI]
@@ -154,7 +154,7 @@ bao login -method=oidc role=keeper-admin
 This cluster depends on services managed in the **cloud-security-cluster** repo
 (Hetzner VPS at goodmanners.services):
 
-- **Identity Provider (IdP)**: Authentik on Hetzner — cluster integrates via OIDC (`auth.goodmanners.services`); in-cluster SSO via Keycloak/Dex where noted
+- **Identity Provider (IdP)**: Authentik on Hetzner — cluster integrates via OIDC (`auth.goodmanners.services`)
 - **Public DNS**: **PowerDNS** (`pdns.goodmanners.services`) is the authoritative resolver for `cloud.danmanners.com` (external-dns writes via the pdns webhook). `goodmanners.services` is a **Route53** zone (hand-managed, not dnsweaver-managed) — the GitHub Pages site (helo.goodmanners.services) lives there
 - **AWS KMS**: Used for OpenBao auto-unsealing
 - **OpenBao**: Keeper secrets service at keeper.goodmanners.services
