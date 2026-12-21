@@ -6,7 +6,7 @@ metadata:
   name: istio-ingress
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.30.5
+    chartVersion: &chartVersion 1.32.2
 spec:
   destination:
     namespace: istio-system
