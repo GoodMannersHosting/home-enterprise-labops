@@ -6,7 +6,7 @@ metadata:
   name: smartctl-exporter
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 0.17.1
+    chartVersion: &chartVersion 0.20.1
 spec:
   destination:
     namespace: monitoring
