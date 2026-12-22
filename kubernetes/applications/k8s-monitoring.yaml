@@ -6,7 +6,7 @@ metadata:
   name: k8s-monitoring
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 4.5.2
+    chartVersion: &chartVersion 4.6.4
 spec:
   destination:
     namespace: monitoring
