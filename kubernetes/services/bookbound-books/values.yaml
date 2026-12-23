@@ -1,0 +1,100 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/refs/tags/app-template-5.1.0/charts/library/common/values.schema.json
+---
+# bookbound-books — internal Google Books proxy (companion to the app).
+#
+# Not routed — ClusterIP-only, reachable from the `bookbound` namespace.
+# The app container's nginx proxies /api/books here; the key never leaves
+# the cluster. Image: ghcr.io/danmanners/bookbound-books:0.1.0
+defaultPodOptions:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Always
+  imagePullSecrets:
+    - name: ghcr-pull
+
+controllers:
+  main:
+    enabled: true
+    type: deployment
+    replicas: 1
+    revisionHistoryLimit: 2
+    pod:
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      dnsPolicy: ClusterFirst
+    containers:
+      core:
+        ports:
+          - name: http
+            containerPort: 8080
+            protocol: TCP
+        image:
+          repository: ghcr.io/danmanners/bookbound-books
+          tag: "0.1.0"
+          pullPolicy: "IfNotPresent"
+        env:
+          - name: GOOGLE_BOOKS_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: books-api-key
+                key: api_key
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 1000
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 5
+              periodSeconds: 5
+              failureThreshold: 12
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 2
+              periodSeconds: 10
+              failureThreshold: 5
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 30
+              periodSeconds: 30
+        resources:
+          requests:
+            cpu: 50m
+            memory: 32Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+
+service:
+  core:
+    enabled: true
+    controller: main
+    primary: true
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 8080
+        targetPort: http
+        protocol: TCP
+
+# Deliberately NO route — this service is internal-only.
+route:
+  app:
+    enabled: false
