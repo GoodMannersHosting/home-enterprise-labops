@@ -36,7 +36,7 @@ controllers:
             protocol: TCP
         image:
           repository: ghcr.io/danmanners/bookbound
-          tag: "0.3.0"
+          tag: "0.3.1"
           pullPolicy: "IfNotPresent"
         securityContext:
           allowPrivilegeEscalation: false
@@ -98,7 +98,7 @@ controllers:
             protocol: TCP
         image:
           repository: ghcr.io/danmanners/bookbound-books
-          tag: "0.1.1"
+          tag: "0.1.2"
           pullPolicy: "IfNotPresent"
         env:
           - name: GOOGLE_BOOKS_API_KEY
