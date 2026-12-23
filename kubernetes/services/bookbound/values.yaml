@@ -93,14 +93,17 @@ route:
   app:
     enabled: true
     annotations:
+      external-dns.kubernetes.io/ttl: "300"
       gatus.home-operations.com/enabled: "false"
     hostnames:
       - bookbound.cloud.danmanners.com
     kind: HTTPRoute
     parentRefs:
-      - name: internal-gw
+      - kind: Gateway
+        group: gateway.networking.k8s.io
+        name: gwapi
         namespace: default
-        sectionName: https
+        sectionName: https-cloud
     rules:
       - backendRefs:
           - identifier: core

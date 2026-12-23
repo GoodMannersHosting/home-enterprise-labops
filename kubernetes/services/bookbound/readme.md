@@ -34,7 +34,9 @@ certificate needed.
 
 ## Route
 
-`bookbound.cloud.danmanners.com` via `internal-gw` (HTTPS, wildcard cert).
-ExternalDNS syncs the record from the HTTPRoute automatically.
+`bookbound.cloud.danmanners.com` via the public `gwapi` gateway (HTTPS,
+wildcard cert, `https-cloud` listener). ExternalDNS syncs the record from
+the HTTPRoute automatically — A record via the gateway target
+(`gwapi.cloud.danmanners.com` CNAME chain).
 
 Deploy: `kubernetes/applications/bookbound.yaml` (ArgoCD syncs `main`).
