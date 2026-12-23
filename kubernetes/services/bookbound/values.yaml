@@ -100,7 +100,7 @@ controllers:
             protocol: TCP
         image:
           repository: ghcr.io/danmanners/bookbound-books
-          tag: "0.1.0"
+          tag: "0.1.1"
           pullPolicy: "IfNotPresent"
         env:
           - name: GOOGLE_BOOKS_API_KEY
