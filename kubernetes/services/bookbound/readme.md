@@ -6,7 +6,7 @@ config baked into the image at build time.
 
 ## Images
 
-- `ghcr.io/danmanners/bookbound:0.6.0` — the SPA, built from the `bookbound`
+- `ghcr.io/danmanners/bookbound:0.6.1` — the SPA, built from the `bookbound`
   repo with config passed as `--build-arg` (see its README).
 - `ghcr.io/danmanners/bookbound-books:0.1.2` — the worker, built from
   `services/books-proxy/` in the `bookbound` repo (see that dir's Dockerfile).
