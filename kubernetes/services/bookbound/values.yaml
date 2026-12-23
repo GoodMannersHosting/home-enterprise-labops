@@ -1,0 +1,103 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/refs/tags/app-template-5.1.0/charts/library/common/values.schema.json
+---
+# Bookbound — cozy book parlor PWA. Static nginx SPA (non-root, port 8080)
+# with a pre-computed firebase config baked into the image at build time.
+# No persistence, no secrets (config is public-by-design); the helm chart
+# needs nothing beyond the image.
+defaultPodOptions:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Always
+
+controllers:
+  main:
+    enabled: true
+    type: deployment
+    replicas: 1
+    revisionHistoryLimit: 2
+    pod:
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      dnsPolicy: ClusterFirst
+    containers:
+      core:
+        ports:
+          - name: http
+            containerPort: 8080
+            protocol: TCP
+        image:
+          repository: ghcr.io/danmanners/bookbound
+          tag: "0.2.0"
+          pullPolicy: "IfNotPresent"
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 101
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 5
+              periodSeconds: 5
+              failureThreshold: 12
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 2
+              periodSeconds: 10
+              failureThreshold: 5
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 30
+              periodSeconds: 30
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+
+service:
+  core:
+    enabled: true
+    controller: main
+    primary: true
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 8080
+        targetPort: http
+        protocol: TCP
+
+route:
+  app:
+    enabled: true
+    annotations:
+      gatus.home-operations.com/enabled: "false"
+    hostnames:
+      - bookbound.cloud.danmanners.com
+    kind: HTTPRoute
+    parentRefs:
+      - name: internal-gw
+        namespace: default
+        sectionName: https
+    rules:
+      - backendRefs:
+          - identifier: core
+            port: 8080

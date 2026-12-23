@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/core/namespace_v1.json
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bookbound
+  labels:
+    istio.io/dataplane-mode: ambient
+    # Required by the admin Gateway's allowedRoutes selector (same convention
+    # as other app namespaces).
+    kubernetes.io/metadata.name: bookbound
+    # The container is non-root (nginxinc/nginx-unprivileged, uid 101) and
+    # needs nothing privileged — keep the pod security policy strict.
+    security: restricted
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged
