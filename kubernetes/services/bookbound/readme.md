@@ -6,13 +6,12 @@ config baked into the image at build time.
 
 ## Images
 
-- `ghcr.io/danmanners/bookbound:0.2.7` — the SPA, built from the `bookbound`
+- `ghcr.io/danmanners/bookbound:0.3.0` — the SPA, built from the `bookbound`
   repo with config passed as `--build-arg` (see its README).
-- `ghcr.io/danmanners/bookbound-books:0.1.0` — the worker, built from
+- `ghcr.io/danmanners/bookbound-books:0.1.1` — the worker, built from
   `services/books-proxy/` in the `bookbound` repo (see that dir's Dockerfile).
 
-Both packages are private, so both pods pull via the chart's
-`imagePullSecrets`.
+Both packages are public, so both pods pull anonymously — no imagePullSecrets.
 
 ## Deploy (one ArgoCD app, two controllers)
 
@@ -29,22 +28,6 @@ both controllers from this chart:
 Neither controller has a public route of its own. The worker holds the only
 Google Books API key in the cluster — env-mounted as `GOOGLE_BOOKS_API_KEY`
 from the `books-api-key` secret.
-
-## Image pull secret
-
-`ghcr-pull` (k8s secret in `bookbound`, type `kubernetes.io/dockerconfigjson`)
-is created by ESO from OpenBao (`secret/dan/bookbound/ghcr-pull`,
-namespace `homelab-dan`) — see `externalsecret.yaml`. ESO syncs it with a 1h
-refresh. To rotate or replace the credential:
-
-    VAULT_ADDR=https://keeper.goodmanners.services \
-      bao kv put -namespace=homelab-dan secret/dan/bookbound/ghcr-pull \
-        username=<login> password=<new PAT with read:packages>
-    # then force a refresh:
-    kubectl delete secret -n bookbound ghcr-pull
-
-A dedicated fine-grained PAT with `read:packages` is the recommended
-credential — much better than reusing the gh CLI token.
 
 ## Namespace
 

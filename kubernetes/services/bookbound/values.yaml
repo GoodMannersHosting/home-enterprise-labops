@@ -14,10 +14,8 @@ defaultPodOptions:
   automountServiceAccountToken: false
   enableServiceLinks: false
   restartPolicy: Always
-  # ghcr.io pull credentials for ghcr.io/danmanners/bookbound (private package).
-  # Created from secret/dan/bookbound/ghcr-pull via ESO — see externalsecret.yaml.
-  imagePullSecrets:
-    - name: ghcr-pull
+  # No imagePullSecrets — both ghcr packages are public, so the pods pull
+  # anonymously. Keep them public unless you deliberately re-privatize.
 
 controllers:
   main:
