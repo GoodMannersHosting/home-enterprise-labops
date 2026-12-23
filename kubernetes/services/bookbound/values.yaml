@@ -32,7 +32,7 @@ controllers:
             protocol: TCP
         image:
           repository: ghcr.io/danmanners/bookbound
-          tag: "0.2.3"
+          tag: "0.2.6"
           pullPolicy: "IfNotPresent"
         securityContext:
           allowPrivilegeEscalation: false

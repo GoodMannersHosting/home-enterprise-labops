@@ -6,7 +6,7 @@ config baked into the image at build time.
 
 ## Image
 
-`ghcr.io/danmanners/bookbound:0.2.3` — built from the `bookbound` repo with
+`ghcr.io/danmanners/bookbound:0.2.6` — built from the `bookbound` repo with
 the config passed as `--build-arg` (see its README). The package is private,
 so the pod pulls via the chart's `imagePullSecrets`.
 
