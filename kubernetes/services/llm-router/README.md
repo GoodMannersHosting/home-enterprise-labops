@@ -44,6 +44,7 @@ depends on.
 | `virtualkeys.yaml` | One `LiteLLMVirtualKey` per member of `scum` (dan, james, tyler, rwalter) |
 | `ui-credentials.yaml` | `ExternalSecret` that materializes the admin UI's `UI_PASSWORD` from OpenBao through the cluster-wide store |
 | `db/` | `database`-namespace resources: the OpenBao-backed `ExternalSecret` for the `litellm` Postgres role and the native CNPG `Database` resource. The generated Secret is reflected into `aiml` for the proxy |
+| `externalsecret.lens.yaml` | `ExternalSecret` with the shared credentials for the [`lens`](../lens/) tracing service |
 | `externalsecret.yaml` | `ExternalSecret` that materializes `LITELLM_MASTER_KEY` for the router as the `litellm-master-key` Secret, synced hourly from OpenBao |
 | `valkeycluster.yaml` | `ValkeyCluster` (valkey-operator) — single-shard, cache-only (no persistence) cluster backing the response cache, virtual-key auth cache, and OIDC PKCE storage below |
 | `servicemonitor.yaml` | Scrapes the router's `/metrics` (enabled via `spec.callbacks`) for the existing `monitoring` (kube-prometheus-stack) install |

@@ -48,6 +48,7 @@ graph TD
 | Harbor | harbor | Private container registry |
 | CNPG (Postgres) | database | Shared database (LiteLLM, Forgejo, etc.) |
 | LiteLLM proxy | aiml | Single OpenAI-compatible endpoint for all LLM backends |
+| Lens | lens | Agent tracing for the LLM router (LiteLLM Lens + ClickHouse) |
 | nvidia-vllm | aiml | NVIDIA GPU inference (Inkling-2-Mini) |
 | intel-vl | aiml | Intel iGPU inference (Qwen3-VL-8B) — current Intel path |
 | open-webui | aiml | Chat UI (Ollama-backed) |
