@@ -17,6 +17,9 @@ spec:
     background_health_checks: true
     health_check_interval: 300
     otel: true
+    tracing:
+      store:
+        type: lens
   litellmSettings:
     drop_params: true
     request_timeout: 900 # intel-llama can outlast the default on long prefills
@@ -142,6 +145,20 @@ spec:
       value: "true"
     - name: LITELLM_OTEL_INTEGRATION_ENABLE_METRICS
       value: "true"
+    - name: LITELLM_LENS_URL
+      value: http://lens.lens.svc.cluster.local:4318
+    - name: LITELLM_LENS_PUBLIC_URL
+      value: https://lens.cloud.danmanners.com
+    - name: LITELLM_LENS_SERVICE_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: lens-connection
+          key: service-token
+    - name: LENS_GATEWAY_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: lens-connection
+          key: gateway-secret
 
   # No `route:` here. The operator's generated HTTPRoute can't carry
   # annotations, so httproute.yaml defines it instead (for the public

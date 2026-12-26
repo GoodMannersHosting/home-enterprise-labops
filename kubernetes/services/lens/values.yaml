@@ -1,0 +1,18 @@
+publicUrl: https://lens.cloud.danmanners.com
+adminTokenSecret:
+  name: lens-admin
+  key: admin-token
+gateway:
+  enabled: true
+  secretName: lens-connection
+  secretKey: gateway-secret
+serviceTokenSecret:
+  name: lens-connection
+  key: service-token
+clickhouse:
+  storage: 20Gi
+  storageClassName: ceph-block-retain
+retentionDays: 14
+extraEnv:
+  - name: LENS_GATEWAY_PUBLIC_URL
+    value: https://llm.cloud.danmanners.com
