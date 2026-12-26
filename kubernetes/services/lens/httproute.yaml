@@ -6,7 +6,7 @@ metadata:
   name: lens
   namespace: lens
   annotations:
-    external-dns.kubernetes.io/controller: "false"
+    external-dns.kubernetes.io/ttl: "300"
     gatus.home-operations.com/enabled: "true"
     gatus.home-operations.com/endpoint: |-
       name: LiteLLM Lens
@@ -20,9 +20,9 @@ spec:
   parentRefs:
     - kind: Gateway
       group: gateway.networking.k8s.io
-      name: internal-gw
+      name: gwapi
       namespace: default
-      sectionName: https
+      sectionName: https-cloud
   rules:
     - matches:
         - path:
