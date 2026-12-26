@@ -131,8 +131,19 @@ connection:
   than ~200 active keys/teams/users per worker.
 
 Both are exact-match, hash-keyed caches — a single changed token/param in a
-request is a miss. Neither needs credentials: the cluster is ClusterIP-only
-within `aiml`.
+request is a miss.
+
+valkey-operator v0.10 disables Valkey's open `default` user, so the router
+logs in as the `litellm` ACL user declared in `valkeycluster.yaml`. Its
+password comes from OpenBao through `externalsecret.valkey.yaml`:
+
+```bash
+BAO_NAMESPACE=homelab-dan bao kv put secret/dan/aiml/litellm-valkey \
+  password="$(openssl rand -hex 32)"
+```
+
+Restart the router after rotating it. A router that cannot log in to Valkey
+fails at startup with `RedisClusterException: ... Authentication required`.
 
 **Caveat:** valkey-operator's `v1alpha1` API is explicitly marked "not ready
 for production use" upstream. It's still the best fit here (no other
