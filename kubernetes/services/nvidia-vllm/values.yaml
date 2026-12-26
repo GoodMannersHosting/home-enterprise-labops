@@ -100,6 +100,16 @@ controllers:
           # required for gated models), same as intel-vllm.
           - name: HF_XET_HIGH_PERFORMANCE
             value: "1"
+          # Keep JIT/autotune caches on the PVC. They default to /root/.triton
+          # and /root/.cache/flashinfer, which are wiped on every container
+          # restart, so the first request after a restart paid ~15s of Triton
+          # JIT compilation and stalled the API server.
+          - name: TRITON_CACHE_DIR
+            value: /cache/triton
+          - name: FLASHINFER_AUTOTUNE_CACHE_DIR
+            value: /cache/flashinfer
+          - name: CUTE_DSL_CACHE_DIR
+            value: /cache/cutedsl
           - name: HF_TOKEN
             valueFrom:
               secretKeyRef:
@@ -127,6 +137,7 @@ controllers:
                 port: http
               initialDelaySeconds: 10
               periodSeconds: 15
+              timeoutSeconds: 5
           liveness:
             enabled: true
             custom: true
@@ -136,6 +147,12 @@ controllers:
                 port: http
               initialDelaySeconds: 30
               periodSeconds: 30
+              # /health is served from the API server's event loop, which also
+              # handles streaming output. Long single-request generations
+              # (max-num-seqs 1) can push it past the default 1s timeout for
+              # >90s at a stretch, which killed healthy containers (exit 137).
+              timeoutSeconds: 10
+              failureThreshold: 5
         resources:
           limits:
             nvidia.com/gpu: "1"
@@ -185,6 +202,12 @@ persistence:
       main:
         core:
           - path: /cache/huggingface
+            readOnly: false
+          - path: /cache/triton
+            readOnly: false
+          - path: /cache/flashinfer
+            readOnly: false
+          - path: /cache/cutedsl
             readOnly: false
   shm:
     enabled: true
