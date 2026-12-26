@@ -24,8 +24,12 @@ controllers:
             protocol: TCP
         image:
           repository: vllm/vllm-openai
-          tag: inkling-2-mini
-          digest: sha256:c2dc759f5984f69c1e2418c6af7c26eb756f5ed2a8934c768ae1253645d1449e
+          # v0.36.0 includes the Inkling tool-call parser fixes (#69297, #73751):
+          # the frozen `inkling-2-mini` tag (7cb5dae, Nov 20) re-scanned the whole
+          # tool-call JSON per streamed token and locked the API server on long
+          # tool arguments.
+          tag: v0.36.0
+          digest: sha256:690e6f539ad5745f0637f6eb0aff180733778e80c3a15fbed66952b131456aa2
         args:
           - --model
           - thinkingmachines/Inkling-2-Mini
