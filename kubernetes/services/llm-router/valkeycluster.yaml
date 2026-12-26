@@ -28,6 +28,25 @@ spec:
   replicas: 1
   image: docker.io/valkey/valkey:9-alpine
   workloadType: Deployment
+  acl:
+    users:
+      - name: litellm
+        password:
+          secret:
+            name: litellm-valkey-credentials
+            keys:
+              - password
+        commands:
+          allow:
+            - "@all"
+          deny:
+            - "@admin"
+        keys:
+          readWrite:
+            - "*"
+        channels:
+          patterns:
+            - "*"
   resources:
     requests:
       cpu: 100m

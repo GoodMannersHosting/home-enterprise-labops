@@ -131,6 +131,13 @@ spec:
     # own convention, not "<clustername>-valkey".
     - name: REDIS_CLUSTER_NODES
       value: '[{"host": "valkey-llm-router.aiml.svc.cluster.local", "port": "6379"}]'
+    - name: REDIS_USERNAME
+      value: litellm
+    - name: REDIS_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: litellm-valkey-credentials
+          key: password
     - name: OTEL_EXPORTER_OTLP_ENDPOINT
       value: http://k8s-monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
     - name: OTEL_EXPORTER_OTLP_PROTOCOL

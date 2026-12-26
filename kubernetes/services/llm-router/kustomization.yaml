@@ -12,6 +12,7 @@ resources:
   - externalsecret.hosted-models.yaml 
   - externalsecret.zai.yaml
   - externalsecret.lens.yaml
+  - externalsecret.valkey.yaml
   - db # database-namespace: CNPG Database CR + reflected role credentials
   - ui-credentials.yaml
   - valkeycluster.yaml
