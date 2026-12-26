@@ -7,7 +7,7 @@ volume, with 14 days of retention.
 
 | Audience | URL |
 |----------|-----|
-| LAN only (`internal-gw`) | `https://lens.cloud.danmanners.com/ui/` |
+| Public (`gwapi`) | `https://lens.cloud.danmanners.com/ui/` |
 | In-cluster | `http://lens.lens.svc.cluster.local:4318` |
 
 ## Secrets
