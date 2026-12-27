@@ -7,7 +7,9 @@ keys, they hit one host with one key and pick a backend by `model` name.
 
 Backends:
 - `nvidia-vllm`: `vllm/vllm-openai:v0.29.0` with nvidia/Qwen3.8-27B-NVFP4 (RTX 5090)
-- `intel-llama`: llama.cpp (SYCL) with Recursive Flint, `unsloth/flint-GGUF:UD-Q3_K_XL`, full 262k context (Arc B70 PRO) — the current Intel inference path
+- `intel-glimmer`: llama.cpp (SYCL) with Ora 3.1bpw Muse-Glimmer-1.5-30B (Arc B70 PRO) — the current Intel inference path
+- `intel-vl`: llama.cpp (SYCL) with Qwen3-VL-8B-Instruct vision (Arc B70 PRO) — **parked** (`replicas: 0`); the vision option for the local stack
+- `intel-llama`: llama.cpp (SYCL) with Recursive Flint, `unsloth/flint-GGUF:UD-Q3_K_XL`, full 262k context (Arc B70 PRO) — **parked** (`replicas: 0`)
 - `intel-vllm`: `intel/llm-scaler-vllm:0.26.0-b2` with Qwen/Qwen3.6-35B-A3B, online sym_int4 (Arc B70 PRO) — **parked** (`replicas: 0`), the vLLM fallback for `intel-llama`; registered as `intel-qwen36`
 
 ## Prerequisite

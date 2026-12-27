@@ -1,0 +1,39 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/litellm.home-operations.com/litellmmodel_v1alpha1.json
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: glimmer
+  namespace: aiml
+spec:
+  modelName: glimmer
+  params:
+    model: openai/glimmer
+    apiBase: http://intel-glimmer-core.aiml.svc.cluster.local:8080/v1
+    apiKeyRef:
+      name: intel-llm-api-key
+      key: api-key
+    additional:
+      # Same Intel hardware tier as the other two backends.
+      input_cost_per_token: 0.00000249
+      output_cost_per_token: 0.00000249
+      thinking_always_on: false
+  info:
+    mode: chat
+    # 300,000 context (~4.5x the card's tested 65,536); 32k reserved for output.
+    maxInputTokens: 267232
+    maxOutputTokens: 32768
+    supportsFunctionCalling: true
+    # No vision projector is served (all card results are text-only); images
+    # stay on the cloud model (media-analysis).
+    supportsVision: false
+    extra:
+      model_family: Muse-Glimmer-1.5-30B
+      serving_engine: llama.cpp
+      quantization: "Ora 3.1bpw (3.08bpw, mixed per-layer)"
+      served_context_tokens: 300000
+      parameter_count: 27.9B
+      # The card's own recommendation: llama.cpp v1.2.0-style reasoning via the
+      # jinja template; xhigh default, per-request "reasoning_effort" is
+      # supported by the server and can be set per caller.
+      supports_reasoning: true

@@ -13,6 +13,7 @@ spec:
     - gptoss-llama
     - intel-llama
     - intel-vl
+    - glimmer
     - nvidia-llama
     - apple-foundation
     - glm-5.3-flash

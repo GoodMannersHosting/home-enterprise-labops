@@ -17,7 +17,7 @@ graph TD
 
     Services --> LiteLLM[LiteLLM Router + Backends]
     LiteLLM --> NVIDIA[nvidia-vllm - RTX 5090]
-    LiteLLM --> Intel[intel-vl - Arc B70 PRO]
+    LiteLLM --> Intel[intel-glimmer - Arc B70 PRO]
     LiteLLM --> M4Pro[Bonsai/GPTOSS - Mac Mini M4 Pro]
     LiteLLM --> Hosted[Hosted APIs]
 
@@ -50,9 +50,10 @@ graph TD
 | LiteLLM proxy | aiml | Single OpenAI-compatible endpoint for all LLM backends |
 | Lens | lens | Agent tracing for the LLM router (LiteLLM Lens + ClickHouse) |
 | nvidia-vllm | aiml | NVIDIA GPU inference (Inkling-2-Mini) |
-| intel-vl | aiml | Intel iGPU inference (Qwen3-VL-8B) — current Intel path |
+| intel-glimmer | aiml | Intel iGPU inference (Muse-Glimmer-1.5-30B 3.1bpw) — current Intel path |
+| intel-vl | aiml | Intel iGPU inference (Qwen3-VL-8B vision) — parked at `replicas: 0` |
 | open-webui | aiml | Chat UI (Ollama-backed) |
-| intel-llama | aiml | Intel GPU llama.cpp backend (Recursive Flint) — also parked at `replicas: 0` |
+| intel-llama | aiml | Intel GPU llama.cpp backend (Recursive Flint) — parked at `replicas: 0` |
 | intel-vllm | aiml | Intel GPU vLLM backend (Qwen3.6) — parked at `replicas: 0` |
 | PowerDNS | powerdns | Internal authoritative DNS (`cloud.danmanners.com`) |
 | External DNS | kube-system | Sync Gateway/Service → PowerDNS |
@@ -79,16 +80,17 @@ through the `litellm` CNPG database in `database`.
 **Backends registered** (see `kubernetes/services/llm-router/models/`):
 
 - **nvidia-vllm** — `vllm-openai` serving **Inkling-2-Mini** (26.4B looped MoE) via `inkling-2-mini` on the RTX 5090 (`quantumleap`). Cost tracking: `$2.39` in / `$2.83` out per 1M tokens ($0.00000239/$0.00000283 per token).
-- **intel-vl** — llama.cpp SYCL serving **Qwen3-VL-8B-Instruct** (Q4_K_M) on the ARC B70 PRO (`intellectual`), 32k context, `intel-vl.cloud.danmanners.com`. **This owns the Intel device.**
-- **intel-vllm** — `intel/llm-scaler-vllm` serving **Qwen3.6-35B-A3B** (sym_int4, 114k input / 16k output), registered as `intel-qwen36`. **Parked at `replicas: 0`** — the vLLM rollback for intel-vl.
-- **intel-llama** — llama.cpp SYCL serving **Recursive Flint** (39.8B MoE, ~2.5B active) via `unsloth/flint-GGUF:UD-Q3_K_XL`, full 262k context. **Parked at `replicas: 0`** — vision moved onto intel-vl so vision work stays local.
+- **intel-glimmer** — llama.cpp SYCL serving **Muse-Glimmer-1.5-30B** Ora **3.1bpw** (mixed per-layer, ~10.7 GB) on the ARC B70 PRO (`intellectual`), 300k context, `glimmer.cloud.danmanners.com`. **This owns the Intel device.**
+- **intel-vl** — llama.cpp SYCL serving **Qwen3-VL-8B-Instruct** (Q4_K_M) on the ARC B70 PRO, 32k context, `intel-vl.cloud.danmanners.com`. **Parked at `replicas: 0`** — text reasoning moved onto intel-glimmer; parked vision sibling.
+- **intel-vllm** — `intel/llm-scaler-vllm` serving **Qwen3.6-35B-A3B** (sym_int4, 114k input / 16k output), registered as `intel-qwen36`. **Parked at `replicas: 0`** — the vLLM rollback for the Intel node.
+- **intel-llama** — llama.cpp SYCL serving **Recursive Flint** (39.8B MoE, ~2.5B active) via `unsloth/flint-GGUF:UD-Q3_K_XL`, full 262k context. **Parked at `replicas: 0`**.
 - **M4 Pro bare-metal** (Mac Mini, `10.3.0.27`) — `gptoss-llama` (GPT-OSS 20B f16), `apple-foundation`, and `bonsai` (PrismML Bonsai 2 Ternary) via subnet endpoint.
 - **Hosted/external** — embed-text (OpenRouter `text-embedding-3-small`), rerank-docs (Cohere rerank-v5.0-fast), transcribe (OpenAI transcribe), media-analysis (OpenRouter `gemini-3.8-flash`), `decision` (OpenAI `gpt-6-luna`), `zai/*` (Z.AI).
 
 Model cost is tracked per token in the `LiteLLMModel` `additional` block; per-model overrides live in `kubernetes/services/llm-router/models/`.
 
 > [!NOTE]
-> Rolling back intel-vl → intel-llama (or vice versa): drop one at `replicas: 0` and raise the other **together** — they share the one `gpu.intel.com/xe` device.
+> Rolling back intel-glimmer → intel-vl (or intel-llama): drop one at `replicas: 0` and raise the other **together** — all share the one `gpu.intel.com/xe` device.
 
 ## Talos Cluster
 
@@ -101,7 +103,7 @@ The cluster runs Talos Linux (immutable, secure OS) on bare metal. Cluster confi
 | segfault | control-plane | amd64 (amd.yaml) |
 | cachecow | control-plane | intel.yaml |
 | armstrong | worker | **ARM64** (armstrong.yaml, panfrost) |
-| intellectual | worker | Intel iGPU / Arc B70 PRO (intellectual.yaml) — runs intel-vl |
+| intellectual | worker | Intel iGPU / Arc B70 PRO (intellectual.yaml) — runs intel-glimmer |
 | parenttrap | worker | Intel NPU (intel-npu.yaml) |
 | quantumleap | worker | NVIDIA GPU (gpu-worker.yaml) — runs nvidia-vllm |
 | publicforum | worker | intel.yaml |

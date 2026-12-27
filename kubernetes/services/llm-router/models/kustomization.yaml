@@ -10,6 +10,7 @@ resources:
   - model-decision.yaml
   - model-embed-text.yaml
   - model-foundation.yaml
+  - model-glimmer.yaml
   - model-gptoss.yaml
   - model-intel.yaml
   - model-intel-vl.yaml
