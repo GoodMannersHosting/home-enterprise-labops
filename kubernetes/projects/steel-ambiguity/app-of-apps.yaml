@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -12,4 +13,7 @@ spec:
     - repoURL: https://github.com/GoodMannersHosting/home-enterprise-education.git
       targetRevision: main
       path: steel-ambiguity/applications
-      directory: {} # We don't want to dive into the disabled directory, so recurse will not be set.
+      # Directory source, auto-detected. Default behaviour is root-of-path
+      # only — subdirectories in the education repo (e.g. disabled/) are never
+      # rendered. Explicitly setting `directory: {}` adds nothing and leaves a
+      # phantom diff between the live and desired manifests.

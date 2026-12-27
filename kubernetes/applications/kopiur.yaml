@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: kopiur
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 0.8.1
+    chartVersion: &chartVersion 0.11.6
 spec:
   destination:
     namespace: kopiur-system

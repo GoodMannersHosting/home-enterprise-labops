@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: terrakube
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 4.7.12
+    chartVersion: &chartVersion 4.7.20
 spec:
   destination:
     namespace: terrakube

@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/litellm.home-operations.com/litellmmodel_v1alpha1.json
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
@@ -16,5 +17,13 @@ spec:
       input_cost_per_token: 0.000000185
       output_cost_per_token: 0.0000032397
   info:
-    maxInputTokens: 131072
+    mode: chat
+    maxInputTokens: 114688
+    maxOutputTokens: 16384
     supportsFunctionCalling: true
+    supportsVision: false
+    extra:
+      model_family: gpt-oss-20b
+      # gpt-oss carries reasoning_effort (default "medium") and a thinking
+      # channel in its chat template.
+      supports_reasoning: true

@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: istio
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.30.5
+    chartVersion: &chartVersion 1.31.6
 spec:
   # Need the ignore differences to prevent ArgoCD from trying to update
   # the failurePolicy to Ignore. This is a known issue with Istio and
@@ -36,7 +37,7 @@ spec:
       targetRevision: main
       ref: values
     - &istioHelm
-      repoURL: https://istio-release.storage.googleapis.com/charts
+      repoURL: https://blob.istio.io/istio-release/charts
       name: &ib base
       chart: *ib
       targetRevision: *chartVersion

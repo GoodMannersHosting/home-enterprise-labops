@@ -1,14 +1,14 @@
 # llm-router
 
-A single OpenAI-compatible endpoint in front of both vLLM backends in the
-cluster, via [litellm-operator](https://github.com/home-operations/litellm-operator).
-Instead of clients juggling `nvidia-vllm`'s and `intel-vllm`'s separate
-LoadBalancer IPs and API keys, they hit one host with one key and pick a
-backend by `model` name.
+A single OpenAI-compatible endpoint in front of the cluster's LLM backends,
+via [litellm-operator](https://github.com/home-operations/litellm-operator).
+Instead of clients juggling the backends' separate LoadBalancer IPs and API
+keys, they hit one host with one key and pick a backend by `model` name.
 
-Both backends run vLLM:
+Backends:
 - `nvidia-vllm`: `vllm/vllm-openai:v0.29.0` with nvidia/Qwen3.8-27B-NVFP4 (RTX 5090)
-- `intel-vllm`: `intel/llm-scaler-vllm:0.26.0-b2` with Qwen/Qwen3.6-35B-A3B, online sym_int4 (Arc B70 PRO)
+- `intel-llama`: llama.cpp (SYCL) with Recursive Flint, `unsloth/flint-GGUF:UD-Q3_K_XL`, full 262k context (Arc B70 PRO) — the current Intel inference path
+- `intel-vllm`: `intel/llm-scaler-vllm:0.26.0-b2` with Qwen/Qwen3.6-35B-A3B, online sym_int4 (Arc B70 PRO) — **parked** (`replicas: 0`), the vLLM fallback for `intel-llama`; registered as `intel-qwen36`
 
 ## Prerequisite
 
@@ -36,13 +36,15 @@ depends on.
 |------|---------|
 | `proxy.yaml` | `LiteLLMProxy` — owns the router's Deployment/Service/ConfigMap and its `HTTPRoute` (no `modelSelector`, so it adopts every `LiteLLMModel` in `aiml`); runs `applyMode: api` |
 | `model-nvidia.yaml` | `LiteLLMModel` pointing at `nvidia-vllm-core.aiml.svc.cluster.local:8080`, reusing the existing `nvidia-llm-api-key` secret |
-| `model-intel.yaml` | `LiteLLMModel` pointing at `intel-vllm-core.aiml.svc.cluster.local:8080`, reusing the existing `intel-llm-api-key` secret |
+| `model-intel.yaml` | `LiteLLMModel` `intel-qwen36` pointing at `intel-vllm-core.aiml.svc.cluster.local:8080` (parked), reusing the existing `intel-llm-api-key` secret |
+| `model-llama.yaml` | `LiteLLMModel` `intel-llama` pointing at `intel-llama-core.aiml.svc.cluster.local:8080`, reusing the existing `intel-llm-api-key` secret |
 | `model-bonsai.yaml` | `LiteLLMModel` pointing at a bare-metal endpoint (`10.2.30.217:8080`), authenticated via `bonsai-llm-api-key` |
 | `externalsecret.bonsai.yaml` | `ExternalSecret` that materializes `bonsai-llm-api-key` from OpenBao |
 | `team.yaml` | `LiteLLMTeam` `scum` — shared team the virtual keys below belong to |
-| `virtualkeys.yaml` | One `LiteLLMVirtualKey` per member of `scum` (dan, james, tyler) |
+| `virtualkeys.yaml` | One `LiteLLMVirtualKey` per member of `scum` (dan, james, tyler, rwalter) |
 | `ui-credentials.yaml` | `ExternalSecret` that materializes the admin UI's `UI_PASSWORD` from OpenBao through the cluster-wide store |
 | `db/` | `database`-namespace resources: the OpenBao-backed `ExternalSecret` for the `litellm` Postgres role and the native CNPG `Database` resource. The generated Secret is reflected into `aiml` for the proxy |
+| `externalsecret.lens.yaml` | `ExternalSecret` with the shared credentials for the [`lens`](../lens/) tracing service |
 | `externalsecret.yaml` | `ExternalSecret` that materializes `LITELLM_MASTER_KEY` for the router as the `litellm-master-key` Secret, synced hourly from OpenBao |
 | `valkeycluster.yaml` | `ValkeyCluster` (valkey-operator) — single-shard, cache-only (no persistence) cluster backing the response cache, virtual-key auth cache, and OIDC PKCE storage below |
 | `servicemonitor.yaml` | Scrapes the router's `/metrics` (enabled via `spec.callbacks`) for the existing `monitoring` (kube-prometheus-stack) install |
@@ -57,7 +59,7 @@ both need the proxy running against Postgres.
 
 The proxy's Postgres database lives on the shared cluster (`db-rw.database.svc.cluster.local`,
 owned by `../../core/database/`), not a dedicated one — same pattern as
-`open-webui`/`artifact-keeper`/`forgejo`/`keycloak`. Unlike those, though, the
+`open-webui`/`artifact-keeper`/`forgejo`. Unlike those, though, the
 `litellm` role and database are provisioned declaratively via CNPG's own CRDs
 instead of a `postgres-init` Job:
 
@@ -109,7 +111,11 @@ connection:
   `/chat/completions` and `/embeddings` requests (same model, messages,
   params) are served from Valkey instead of re-hitting the backend
   `llama-server`. Keys live under the `litellm.cache` namespace with a 1h TTL
-  (`cache_params.ttl`). Verify it's live with:
+  (`cache_params.ttl`). `cache_params.exact_cache_scope: team` keeps entries
+  shared across the keys of the `scum` team — since v1.114.0, exact-cache
+  entries are kept per caller by default, which would otherwise split
+  identical requests across the four team keys and drop hits. Verify it's
+  live with:
   ```bash
   curl -s https://llm.cloud.danmanners.com/cache/ping \
     -H "Authorization: Bearer $LITELLM_MASTER_KEY"
@@ -125,8 +131,19 @@ connection:
   than ~200 active keys/teams/users per worker.
 
 Both are exact-match, hash-keyed caches — a single changed token/param in a
-request is a miss. Neither needs credentials: the cluster is ClusterIP-only
-within `aiml`.
+request is a miss.
+
+valkey-operator v0.10 disables Valkey's open `default` user, so the router
+logs in as the `litellm` ACL user declared in `valkeycluster.yaml`. Its
+password comes from OpenBao through `externalsecret.valkey.yaml`:
+
+```bash
+BAO_NAMESPACE=homelab-dan bao kv put secret/dan/aiml/litellm-valkey \
+  password="$(openssl rand -hex 32)"
+```
+
+Restart the router after rotating it. A router that cannot log in to Valkey
+fails at startup with `RedisClusterException: ... Authentication required`.
 
 **Caveat:** valkey-operator's `v1alpha1` API is explicitly marked "not ready
 for production use" upstream. It's still the best fit here (no other
@@ -151,11 +168,34 @@ kubectl get secret litellm-ui-credentials -n aiml \
 
 ## Teams & virtual keys
 
-`team.yaml` defines a `scum` team (`tyler` as admin; `dan`/`james` as
-members) and `virtualkeys.yaml` mints one `LiteLLMVirtualKey` per member,
-scoped to that team. Each key lands in its own Secret
-(`llm-router-key-<name>`, key `key`) minted live through the proxy's admin
-API — that's why this only works under `applyMode: api`. Fetch a key with:
+`team.yaml` defines a `scum` team and `virtualkeys.yaml` mints one
+`LiteLLMVirtualKey` per member, scoped to that team. Each key lands in its
+own Secret (`llm-router-key-<name>`, key `key`) minted live through the
+proxy's admin API — that's why this only works under `applyMode: api`.
+Members and virtual-key `userID`s must be the user's **SSO identity** (e.g.
+`danmanners`, `James-DeLorenzo`, `coolguy1771`, `rwaltr`) — plain display
+names (`dan`, `james`) do not resolve to a billed user and will bounce the
+key-mint/team-add reconcile with a 400.
+
+**Free-tier limits (no `LITELLM_LICENSE`):** the free tier allows 5 billable
+users — 6 or more and SSO is blocked with "You must be a LiteLLM Enterprise
+user to use SSO for more than 5 users". Keep the count at 5 or fewer
+(default_user_id + up to 4 SSO identities), and treat team-level
+`role: admin` members and extra SSO users as blocked until you add a
+LiteLLM Enterprise license. Admin-level rights come from OIDC group mapping
+(`llm-admin` -> `proxy_admin`), not from team roles — team-level admin
+assignment is a premium feature and the operator reconcile fails for
+`role: admin`.
+
+The enterprise trial was requested via the /enterprise form (intent: 30-day
+trial). When the trial key arrives from the LiteLLM team: add `LITELLM_LICENSE`
+to OpenBao (e.g. `secret/dan/aiml/litellm-license`) and a
+`LITELLM_LICENSE` env var in `proxy.yaml` (value from OpenBao). Once the
+license is live, team members can go back to `role: admin` (drop the
+free-tier downgrade) and more than 5 billable users are allowed. Until then,
+keep the count at 5 or fewer.
+
+Fetch a key with:
 
 ```bash
 kubectl get secret llm-router-key-dan -n aiml \
@@ -163,9 +203,10 @@ kubectl get secret llm-router-key-dan -n aiml \
 ```
 
 Add a new person by appending to both `spec.members` in `team.yaml` and a new
-`LiteLLMVirtualKey` block in `virtualkeys.yaml` (`userID` matching the member,
-`teamID: scum`). Neither key currently sets `maxBudget`/`tpmLimit`/`rpmLimit`
-— add those per-key or at the team level if spend needs capping.
+`LiteLLMVirtualKey` block in `virtualkeys.yaml` (`userID` = the SSO identity,
+`teamID: scum`, `role: user` — team admins are blocked on the free tier).
+Neither key currently sets `maxBudget`/`tpmLimit`/`rpmLimit` — add those
+per-key or at the team level if spend needs capping.
 
 ## Admin UI SSO (Authentik)
 
@@ -246,14 +287,11 @@ kubectl annotate externalsecret litellm-db-credentials -n database \
 | **In-cluster** | `http://router.aiml.svc.cluster.local:4000/v1` |
 | **LAN / public** | `https://llm.cloud.danmanners.com/v1` |
 
-DNS resolves directly to the Cilium Gateway's LB IP (`172.31.0.10`) via the
-standard `gateway-httproute` external-dns source — no CNAME indirection.
-(A previous version of this file routed through
-`unifi-home.homelab.danmanners.com` — same trick `grafana`/`harbor`/`argocd`/
-`argo-workflows` still use — to work around a site-to-site VPN routing bug on
-the far end's `core-router`: reply traffic for the VTI tunnel's inner subnet
-was falling through to a WAN default route instead of back into the tunnel.
-Fixed on the router side; no longer needed here.)
+DNS is a CNAME to `unifi-home.homelab.danmanners.com` (the home WAN
+address), so the endpoint is reachable from the internet. That's set by the
+`external-dns.kubernetes.io/target` annotation on `httproute.yaml`. The
+LiteLLMProxy's own `route:` is left unset because the operator's generated
+HTTPRoute can't carry annotations.
 
 ### Auth
 
@@ -278,7 +316,9 @@ curl -s https://llm.cloud.danmanners.com/v1/chat/completions \
   -d '{"model":"nvidia-llama","messages":[{"role":"user","content":"hi"}],"max_tokens":32}'
 ```
 
-Swap `model` for `intel-llama` to hit the Arc B70 box instead.
+Swap `model` for `intel-llama` to hit the Arc B70 box (Recursive Flint via
+llama.cpp). `intel-qwen36` (vLLM/Qwen3.6, parked) will error until
+`intel-vllm` is scaled back up.
 
 ## Observability
 

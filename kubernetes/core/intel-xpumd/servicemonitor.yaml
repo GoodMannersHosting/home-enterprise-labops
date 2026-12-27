@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/servicemonitor_v1.json
 # ServiceMonitor for the xpumd prometheus exporter (:8080).
 #
 # Shipped here instead of from the chart's own template because the chart

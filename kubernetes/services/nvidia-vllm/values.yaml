@@ -1,7 +1,5 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
 ---
-# NVIDIA RTX 5090 with vLLM, Qwen3.8-27B-NVFP4 model.
-# 32GB VRAM is sufficient for NVFP4 weights (~14GB) plus KV cache.
 defaultPodOptions:
   automountServiceAccountToken: false
   enableServiceLinks: false
@@ -26,69 +24,72 @@ controllers:
             protocol: TCP
         image:
           repository: vllm/vllm-openai
-          tag: v0.29.0-x86_64-cu129
-          digest: sha256:3e10e8189823e0f7ae4620c271bcdaaf64127ec7d0edc351591a508498b7684a
-          pullPolicy: Always
+          # v0.36.0 includes the Inkling tool-call parser fixes (#69297, #73751):
+          # the frozen `inkling-2-mini` tag (7cb5dae, Nov 20) re-scanned the whole
+          # tool-call JSON per streamed token and locked the API server on long
+          # tool arguments.
+          tag: v0.36.0
+          digest: sha256:690e6f539ad5745f0637f6eb0aff180733778e80c3a15fbed66952b131456aa2
         args:
           - --model
-          - nvidia/Qwen3.8-27B-NVFP4
-          # VLLM_HOST_IP/VLLM_PORT (previously set below) do NOT control the
-          # API server's bind address -- those env vars are only used for
-          # internal distributed/IPC communication between the API server and
-          # engine-core processes. The actual HTTP server host/port are CLI
-          # args only, defaulting to host=all-interfaces, port=8000. Since
-          # neither was set, the server was listening on 8000 while the
-          # container port/Service/probes all expect 8080 -- hence
-          # "connection refused" on every port-forward/curl to 8080.
+          - thinkingmachines/Inkling-2-Mini
+
           - --host
           - "0.0.0.0"
           - --port
           - "8080"
-          - --seed
-          - "0"
-          - --gpu-memory-utilization
-          - "0.945"
-          - --max-num-batched-tokens
-          - "8192"
-          - --max-model-len
-          - "184320"
-          - --kv-cache-dtype
-          - fp8_e4m3
-          - --long-prefill-token-threshold
-          - "2048"
+
+          - --served-model-name
+          - inkling-2-mini
+
+          # Single RTX 5090
           - --tensor-parallel-size
           - "1"
-          - --served-model-name
-          - nvidia-qwen3-32b-nvfp4
-          - --enable-chunked-prefill
-          - --reasoning-parser
-          - "qwen3"
-          # CUDA-graph capture/profiling allocates a KV cache buffer sized to
-          # min(max_num_seqs, max_cudagraph_capture_size) *before* the real KV
-          # cache is sized. The default cap (512 on this non-datacenter
-          # Blackwell GPU) needs ~12GB for that buffer alone, which OOMs on a
-          # 32GB card once model weights + CUDA/compile overhead (~22GB) are
-          # accounted for. Capping it here keeps full CUDA graphs (and thus
-          # --max-num-batched-tokens/--max-model-len unchanged) while shrinking
-          # the profiling buffer to a size that actually fits. 128 still covers
-          # realistic decode concurrency for a single-GPU homelab deployment;
-          # larger batches simply fall back to the piecewise/eager path.
-          - --max-cudagraph-capture-size
-          - "128"
-          # nvidia/Qwen3.8-27B-NVFP4 is a hybrid Mamba/attention model: each
-          # concurrent decode sequence needs one dedicated Mamba SSM-state
-          # cache block (separate from the paged attention KV cache), and
-          # only a limited number of those blocks fit in the memory budget.
-          # The default max_num_seqs (256) exceeds that pool, so CUDA graph
-          # capture refuses to start. Capping it here (comfortably below the
-          # observed ~121-block ceiling) is what the engine itself
-          # recommends; raise --gpu-memory-utilization instead if more
-          # concurrent decode slots are needed.
+
+          # Maximize cache capacity on a dedicated GPU.
+          - --gpu-memory-utilization
+          - "1.0"
+
+          # 320k. Auto-fit ("-1") settled on 351104 with vision on and these
+          # settings; this leaves ~23k tokens of headroom so a slightly
+          # tighter boot doesn't crash-loop. To re-measure, set "-1" ("1"
+          # means a 1-token context) and read the "Auto-fit max_model_len" /
+          # "GPU KV cache size" log lines. Keep in sync with
+          # llm-router/models/model-nvidia.yaml.
+          - --max-model-len
+          - "327680"
+
+          # FP8 is essential for large context.
+          - --kv-cache-dtype
+          - fp8
+
+          # Prioritize one large agent session.
           - --max-num-seqs
-          - "96"
+          - "1"
+
+          # Chunk long prompt processing. Prefill activations scale with this:
+          # 4096 reserved ~2.6 GiB of transient memory, which came straight
+          # out of the KV cache.
+          - --enable-chunked-prefill
+          - --max-num-batched-tokens
+          - "2048"
+
+          # Vision (images only; the processor has no video/audio). Warmup
+          # profiles the worst case for this many images and holds that
+          # memory back from the KV cache, so keep the cap low.
+          - --limit-mm-per-prompt
+          - '{"image":4}'
+
+          # Reuse matching prompt prefixes.
+          - --enable-prefix-caching
+
+          # Inkling-specific parsers.
+          - --reasoning-parser
+          - inkling
           - --enable-auto-tool-choice
           - --tool-call-parser
-          - qwen3_xml
+          - inkling
+          #-  --speculative-config '{"method":"dspark","num_speculative_tokens":7,"draft_sample_method":"probabilistic"}'
         env:
           - name: VLLM_API_KEY
             valueFrom:
@@ -103,6 +104,16 @@ controllers:
           # required for gated models), same as intel-vllm.
           - name: HF_XET_HIGH_PERFORMANCE
             value: "1"
+          # Keep JIT/autotune caches on the PVC. They default to /root/.triton
+          # and /root/.cache/flashinfer, which are wiped on every container
+          # restart, so the first request after a restart paid ~15s of Triton
+          # JIT compilation and stalled the API server.
+          - name: TRITON_CACHE_DIR
+            value: /cache/triton
+          - name: FLASHINFER_AUTOTUNE_CACHE_DIR
+            value: /cache/flashinfer
+          - name: CUTE_DSL_CACHE_DIR
+            value: /cache/cutedsl
           - name: HF_TOKEN
             valueFrom:
               secretKeyRef:
@@ -130,6 +141,7 @@ controllers:
                 port: http
               initialDelaySeconds: 10
               periodSeconds: 15
+              timeoutSeconds: 5
           liveness:
             enabled: true
             custom: true
@@ -139,6 +151,12 @@ controllers:
                 port: http
               initialDelaySeconds: 30
               periodSeconds: 30
+              # /health is served from the API server's event loop, which also
+              # handles streaming output. Long single-request generations
+              # (max-num-seqs 1) can push it past the default 1s timeout for
+              # >90s at a stretch, which killed healthy containers (exit 137).
+              timeoutSeconds: 10
+              failureThreshold: 5
         resources:
           limits:
             nvidia.com/gpu: "1"
@@ -188,6 +206,12 @@ persistence:
       main:
         core:
           - path: /cache/huggingface
+            readOnly: false
+          - path: /cache/triton
+            readOnly: false
+          - path: /cache/flashinfer
+            readOnly: false
+          - path: /cache/cutedsl
             readOnly: false
   shm:
     enabled: true

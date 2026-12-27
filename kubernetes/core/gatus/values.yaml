@@ -85,16 +85,6 @@ service:
         port: 80
         targetPort: 80
         protocol: TCP
-  extname:
-    enabled: true
-    primary: false
-    controller: main
-    type: ExternalName
-    externalName: unifi-home.homelab.danmanners.com
-    ports: {}
-    annotations:
-      external-dns.alpha.kubernetes.io/hostname: status.cloud.danmanners.com
-      external-dns.alpha.kubernetes.io/ttl: "300"
 
 serviceAccount:
   gatus:
@@ -129,7 +119,6 @@ route:
     enabled: true
     kind: HTTPRoute
     annotations:
-      external-dns.alpha.kubernetes.io/controller: "false"
       gatus.home-operations.com/enabled: "false"
     parentRefs:
       - group: gateway.networking.k8s.io
@@ -141,7 +130,7 @@ route:
       - status.cloud.danmanners.com
     rules:
       - backendRefs:
-          - name: gatus-core
+          - identifier: core
             port: 80
             weight: 1
         matches:

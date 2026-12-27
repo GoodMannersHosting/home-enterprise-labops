@@ -1,5 +1,5 @@
 ---
-# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.34.1/limitrange.json
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/core/limitrange_v1.json
 apiVersion: v1
 kind: LimitRange
 metadata:

@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: external-dns
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.22.0
+    chartVersion: &chartVersion 1.24.0
 spec:
   destination:
     namespace: kube-system
@@ -15,6 +16,9 @@ spec:
     - repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/GoodMannersHosting/home-enterprise-labops.git
+      targetRevision: main
+      path: kubernetes/core/kube-system/external-dns
     - repoURL: https://kubernetes-sigs.github.io/external-dns/
       chart: external-dns
       targetRevision: *chartVersion

@@ -1,0 +1,40 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lens
+  namespace: argocd
+  labels:
+    chartVersion: &chartVersion 0.13.0
+spec:
+  destination:
+    namespace: lens
+    server: https://kubernetes.default.svc
+  project: default
+  sources:
+    - repoURL: &repo https://github.com/GoodMannersHosting/home-enterprise-labops.git
+      targetRevision: main
+      path: kubernetes/services/lens
+    - repoURL: *repo
+      targetRevision: main
+      ref: values
+    - repoURL: ghcr.io/berriai/charts
+      chart: lens
+      targetRevision: *chartVersion
+      helm:
+        valueFiles:
+          - $values/kubernetes/services/lens/values.yaml
+  ignoreDifferences:
+    - kind: Secret
+      name: lens-clickhouse
+      namespace: lens
+      jsonPointers:
+        - /data/password
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

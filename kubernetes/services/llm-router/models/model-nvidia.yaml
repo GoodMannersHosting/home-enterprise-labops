@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/litellm.home-operations.com/litellmmodel_v1alpha1.json
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
@@ -7,7 +8,7 @@ metadata:
 spec:
   modelName: nvidia-llama
   params:
-    model: openai/nvidia-qwen3-32b-nvfp4
+    model: hosted_vllm/inkling-2-mini
     apiBase: http://nvidia-vllm-core.aiml.svc.cluster.local:8080/v1
     apiKeyRef:
       name: nvidia-llm-api-key
@@ -16,6 +17,25 @@ spec:
       input_cost_per_token: 0.0000023860
       output_cost_per_token: 0.0000028322
   info:
-    maxInputTokens: 262144
+    mode: chat
+    # 327,680 total context tokens (vLLM --max-model-len).
+    # Reserve 32,768 for model output.
+    maxInputTokens: 294912
+    maxOutputTokens: 32768
     supportsFunctionCalling: true
-    supportsVision: false
+    supportsVision: true
+    extra:
+      model_family: Inkling-2-Mini
+      model_provider: thinkingmachines
+      serving_engine: vllm
+      quantization: NVFP4_MXFP8
+      served_context_tokens: 327680
+      parameter_count: 26.4B
+      active_parameters: 3.4B
+      architecture: looped_moe
+      kv_cache_dtype: fp8
+      # LiteLLM reads model_info.supports_reasoning (not "reasoning"); the old
+      # "reasoning: true" key was inert and left Pi with incomplete metadata.
+      supports_reasoning: true
+      supports_tool_choice: true
+      deployment_gpu: RTX_5090

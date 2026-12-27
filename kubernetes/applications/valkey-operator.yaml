@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 # Installs the valkey-operator CRDs/controller (valkey-io/valkey-operator)
 # that kubernetes/services/llm-router/valkeycluster.yaml depends on.
 #
@@ -13,7 +14,7 @@ metadata:
   name: valkey-operator
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 0.6.0
+    chartVersion: &chartVersion 0.10.1
 spec:
   destination:
     namespace: valkey-operator-system

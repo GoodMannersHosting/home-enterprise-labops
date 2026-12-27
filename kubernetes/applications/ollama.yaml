@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: ollama
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 16.5.0
+    chartVersion: &chartVersion 19.3.0
 spec:
   ignoreDifferences:
       # Necessary after updating the volume name in the values.yaml file
@@ -13,7 +14,7 @@ spec:
       # volume/pv to avoid data loss.
     - kind: PersistentVolumeClaim
       jsonPointers:
-        - /spec/volumeName
+        - /spec
   destination:
     namespace: aiml
     server: https://kubernetes.default.svc
@@ -35,7 +36,8 @@ spec:
     automated:
       prune: true
       selfHeal: true
-    syncOptions:
-      - ServerSideApply=true
-      - RespectIgnoreDifferences=true
+    # No ServerSideApply=true: the open-webui chart renders the PVC without
+    # spec.volumeName, which the server-side apply dry-run rejects for a
+    # live bound PVC (spec immutable). The PVC /spec ignore above covers
+    # the diff side; client-side apply leaves bound volumeNames untouched.
 

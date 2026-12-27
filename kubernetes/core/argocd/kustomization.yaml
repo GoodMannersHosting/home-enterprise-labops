@@ -1,11 +1,11 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.config.k8s.io/kustomization_v1beta1.json
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
   - repo
   - namespace.yaml
-  - external-dns.yaml
-  - tlsroute.yaml
+  - httproute.yaml
   - app-of-apps.yaml
   - argo-appproject.yaml
-  - https://github.com/argoproj/argo-cd/manifests/crds?ref=v3.5.3
+  - https://github.com/argoproj/argo-cd/manifests/crds?ref=v3.6.7

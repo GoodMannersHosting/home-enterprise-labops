@@ -1,8 +1,13 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.networking.k8s.io/gateway_v1.json
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: gwapi
   namespace: default
+  annotations:
+    # Split horizon: publicly a CNAME to unifi-home (gwapi-extname.yaml),
+    # internally an A record to 172.31.0.10 in UniFi (kube-system/unifi-dns).
+    external-dns.kubernetes.io/target: gwapi.cloud.danmanners.com
 spec:
   gatewayClassName: istio
   infrastructure:
@@ -74,12 +79,3 @@ spec:
             kind: Secret
             group: ""
 
-    - name: argocd
-      protocol: TLS
-      port: 443
-      hostname: "argocd.cloud.danmanners.com"
-      allowedRoutes:
-        namespaces:
-          from: All
-      tls:
-        mode: Passthrough

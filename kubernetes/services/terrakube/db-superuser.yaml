@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/core/secret_v1.json
 # Reflector copy of the shared PostgreSQL superuser secret from the database
 # namespace (see kubernetes/core/database). Used by db-init-job.yaml to
 # create the terrakube role/database.

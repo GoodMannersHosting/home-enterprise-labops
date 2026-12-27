@@ -1,0 +1,194 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/refs/tags/app-template-5.1.0/charts/library/common/values.schema.json
+---
+# Bookbound — cozy book parlor PWA + its internal Google Books proxy worker.
+#
+# One ArgoCD app, two controllers:
+#   main   — the public static SPA (nginx, non-root, port 8080), baked with
+#            a pre-computed firebase config (public-by-design).
+#   worker — the internal Google Books proxy (services/books-proxy in the
+#            bookbound repo). Never routed, ClusterIP-only; the SPA's nginx
+#            reverse-proxies /api/books to it. Holds the only Google Books
+#            API key in the cluster (env-mounted from the books-api-key
+#            secret rendered by ESO from OpenBao).
+defaultPodOptions:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Always
+  # No imagePullSecrets — both ghcr packages are public, so the pods pull
+  # anonymously. Keep them public unless you deliberately re-privatize.
+
+controllers:
+  main:
+    enabled: true
+    type: deployment
+    replicas: 1
+    revisionHistoryLimit: 2
+    pod:
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      dnsPolicy: ClusterFirst
+    containers:
+      core:
+        ports:
+          - name: http
+            containerPort: 8080
+            protocol: TCP
+        image:
+          repository: ghcr.io/danmanners/bookbound
+          tag: "0.7.0"
+          pullPolicy: "IfNotPresent"
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 101
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 5
+              periodSeconds: 5
+              failureThreshold: 12
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 2
+              periodSeconds: 10
+              failureThreshold: 5
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 30
+              periodSeconds: 30
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+
+  worker:
+    enabled: true
+    type: deployment
+    replicas: 1
+    revisionHistoryLimit: 2
+    pod:
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      dnsPolicy: ClusterFirst
+    containers:
+      core:
+        ports:
+          - name: http
+            containerPort: 8080
+            protocol: TCP
+        image:
+          repository: ghcr.io/danmanners/bookbound-books
+          tag: "0.1.2"
+          pullPolicy: "IfNotPresent"
+        env:
+          - name: GOOGLE_BOOKS_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: books-api-key
+                key: api_key
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 1000
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 5
+              periodSeconds: 5
+              failureThreshold: 12
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 2
+              periodSeconds: 10
+              failureThreshold: 5
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: http
+              initialDelaySeconds: 30
+              periodSeconds: 30
+        resources:
+          requests:
+            cpu: 50m
+            memory: 32Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+
+service:
+  core:
+    enabled: true
+    controller: main
+    primary: true
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 8080
+        targetPort: http
+        protocol: TCP
+  # Internal-only service for the worker — no route of its own. The SPA's
+  # nginx reverse-proxies /api/books to bookbound-worker.bookbound.svc.cluster.local:8080.
+  worker:
+    enabled: true
+    controller: worker
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 8080
+        targetPort: http
+        protocol: TCP
+
+route:
+  app:
+    enabled: true
+    annotations:
+      external-dns.kubernetes.io/ttl: "300"
+      gatus.home-operations.com/enabled: "false"
+    hostnames:
+      - bookbound.cloud.danmanners.com
+    kind: HTTPRoute
+    parentRefs:
+      - kind: Gateway
+        group: gateway.networking.k8s.io
+        name: gwapi
+        namespace: default
+        sectionName: https-cloud
+    rules:
+      - backendRefs:
+          - identifier: core
+            port: 8080

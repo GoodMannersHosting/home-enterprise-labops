@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: kubelet-csr-approver
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 1.2.15
+    chartVersion: &chartVersion 1.2.16
 spec:
   destination:
     namespace: kube-system

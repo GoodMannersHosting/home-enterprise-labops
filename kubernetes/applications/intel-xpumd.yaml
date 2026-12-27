@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: intel-xpumd
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 2.2.0
+    chartVersion: &chartVersion 2.4.0
 spec:
   destination:
     namespace: intel-xpu
@@ -22,6 +23,12 @@ spec:
       chart: xpumd
       targetRevision: *chartVersion
       helm:
+        # The xpumd 2.x chart's values.schema.json references the external
+        # kubernetes-json-schema document, which helm 4.3.3 (bundled in Argo CD
+        # >= 3.6.6) refuses to resolve — see the GHSA-93vf release note.
+        # The chart cannot be patched here, so skip validation (per the release
+        # notes) rather than bypass the validation entirely.
+        skipSchemaValidation: true
         valueFiles:
           - $values/kubernetes/core/intel-xpumd/values.yaml
   syncPolicy:

@@ -1,11 +1,12 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/argoproj.io/application_v1alpha1.json
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: reflector
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 10.0.65
+    chartVersion: &chartVersion 10.0.81
 spec:
   destination:
     namespace: kube-system

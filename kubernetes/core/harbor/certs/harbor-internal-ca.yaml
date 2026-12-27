@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cert-manager.io/certificate_v1.json
 # https://cert-manager.io/docs/configuration/selfsigned/#bootstrapping-ca-issuers
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -20,6 +21,7 @@ spec:
     kind: ClusterIssuer
     group: cert-manager.io
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cert-manager.io/issuer_v1.json
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:

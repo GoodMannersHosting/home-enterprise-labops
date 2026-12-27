@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.config.k8s.io/kustomization_v1beta1.json
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # No blanket `namespace:` here (unlike most other services): the nested `db`
@@ -6,7 +7,15 @@ kind: Kustomization
 # level. Every resource below sets its own metadata.namespace: aiml instead.
 
 resources:
+  - model-decision.yaml
+  - model-embed-text.yaml
   - model-foundation.yaml
   - model-gptoss.yaml
   - model-intel.yaml
+  - model-intel-vl.yaml
+  - model-llama.yaml
+  - model-media-analysis.yaml
   - model-nvidia.yaml
+  - model-rerank-docs.yaml
+  - model-transcribe.yaml 
+  - model-zai.yaml

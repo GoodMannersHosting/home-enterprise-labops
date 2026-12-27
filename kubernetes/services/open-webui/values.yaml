@@ -7,12 +7,12 @@ pipelines:
   enabled: false
 
 # -- A list of Ollama API endpoints. These can be added in lieu of automatically installing the Ollama Helm chart, or in addition to it.
-# ollamaUrls: [ "https://chat.goodmanners.services" ]
+# ollamaUrls: [ "https://ollama.cloud.danmanners.com" ]
 clusterDomain: cluster.local
 
 image:
   repository: ghcr.io/open-webui/open-webui
-  tag: "v0.11.4"
+  tag: "v0.14.3"
   pullPolicy: "IfNotPresent"
 
 serviceAccount:
@@ -71,34 +71,30 @@ sso:
   enabled: true
 
 extraResources:
-  # Create the public Ollama Web UI service
-  - apiVersion: v1
-    kind: Service
-    metadata:
-      name: ollama-extname
-      annotations:
-        external-dns.kubernetes.io/hostname: ollama.cloud.danmanners.com,chat.goodmanners.services
-        external-dns.kubernetes.io/ttl: "300"
-    spec:
-      type: ExternalName
-      externalName: unifi-home.homelab.danmanners.com
   # Create the Gateway API HTTPRoute for the public Ollama Web UI service
   - apiVersion: gateway.networking.k8s.io/v1
     kind: HTTPRoute
     metadata:
-      name: aiml
+      name: aiml-cloud
       namespace: aiml
       annotations:
-        gatus.home-operations.com/enabled: "false"
+        external-dns.kubernetes.io/ttl: "300"
+        gatus.home-operations.com/enabled: "true"
+        gatus.home-operations.com/endpoint: |-
+          name: Open WebUI
+          conditions:
+            - "[STATUS] == 200"
+          url: http://ollama-open-webui.aiml.svc.cluster.local/status
+          method: GET
     spec:
       hostnames:
-        - chat.capi-core.homelab.danmanners.com
+        - ollama.cloud.danmanners.com
       parentRefs:
         - kind: Gateway
           group: gateway.networking.k8s.io
           name: gwapi
           namespace: default
-          sectionName: https
+          sectionName: https-cloud
       rules: &openwebui-rules
         - backendRefs:
             - group: ""
@@ -110,35 +106,6 @@ extraResources:
             - path:
                 type: PathPrefix
                 value: /
-  - apiVersion: gateway.networking.k8s.io/v1
-    kind: HTTPRoute
-    metadata:
-      name: aiml-cloud
-      namespace: aiml
-      annotations:
-        external-dns.kubernetes.io/controller: "false"
-        external-dns.kubernetes.io/hostname: ollama.cloud.danmanners.com,chat.goodmanners.services
-        external-dns.kubernetes.io/target: unifi-home.homelab.danmanners.com
-        external-dns.kubernetes.io/ingress-hostname-source: annotation-only
-        external-dns.kubernetes.io/ttl: "300"
-        gatus.home-operations.com/enabled: "true"
-        gatus.home-operations.com/endpoint: |-
-          name: Open WebUI
-          conditions:
-            - "[STATUS] == 200"
-          url: http://open-webui.aiml.svc.cluster.local/status
-          method: GET
-    spec:
-      hostnames:
-        - ollama.cloud.danmanners.com
-        - chat.goodmanners.services
-      parentRefs:
-        - kind: Gateway
-          group: gateway.networking.k8s.io
-          name: gwapi
-          namespace: default
-          sectionName: https-cloud
-      rules: *openwebui-rules
 
 extraEnvVars:
   - name: "POSTGRES_USER_PASSWORD"
@@ -169,6 +136,6 @@ extraEnvVars:
   - name: "OPENID_PROVIDER_URL"
     value: "https://auth.goodmanners.services/application/o/open-web-ui/.well-known/openid-configuration"
   - name: "OPENID_REDIRECT_URI"
-    value: "https://chat.goodmanners.services/oauth/oidc/callback"
+    value: "https://ollama.cloud.danmanners.com/oauth/oidc/callback"
   - name: "WEBUI_URL"
-    value: "https://chat.goodmanners.services"
+    value: "https://ollama.cloud.danmanners.com"

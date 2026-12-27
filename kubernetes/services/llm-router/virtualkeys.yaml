@@ -1,4 +1,5 @@
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/litellm.home-operations.com/litellmvirtualkey_v1alpha1.json
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
@@ -11,6 +12,7 @@ spec:
   userID: danmanners
   teamID: scum
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/litellm.home-operations.com/litellmvirtualkey_v1alpha1.json
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
@@ -20,9 +22,10 @@ spec:
   proxyRef: router
   secretName: llm-router-key-james
   keyAlias: james
-  userID: james
+  userID: James-DeLorenzo
   teamID: scum
 ---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/litellm.home-operations.com/litellmvirtualkey_v1alpha1.json
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
@@ -33,4 +36,17 @@ spec:
   secretName: llm-router-key-tyler
   keyAlias: tyler
   userID: coolguy1771
+  teamID: scum
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/litellm.home-operations.com/litellmvirtualkey_v1alpha1.json
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: rwalter
+  namespace: aiml
+spec:
+  proxyRef: router
+  secretName: llm-router-key-rwalter
+  keyAlias: rwalter
+  userID: rwaltr
   teamID: scum

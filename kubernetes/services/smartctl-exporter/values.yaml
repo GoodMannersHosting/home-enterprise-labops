@@ -1,3 +1,9 @@
+image:
+  repository: quay.io/prometheuscommunity/smartctl-exporter
+  # v0.14.0 only ships amd64; armstrong (arm64, the arm64-only control plane node)
+  # has been stuck in ImagePullBackOff since 2026-10-01. v0.15.0 ships arm64.
+  tag: "v0.15.0"
+
 serviceMonitor:
   enabled: true
   additionalLabels:

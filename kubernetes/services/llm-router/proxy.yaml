@@ -5,6 +5,7 @@ metadata:
   name: router
   namespace: aiml
 spec:
+  image: ghcr.io/berriai/litellm:v1.114.0@sha256:083269b7619034e75be8fbbd04aa05abadcdd509cc48b786338bd81bf5754ab4
   # No modelSelector: adopts every LiteLLMModel in aiml.
   applyMode: api # models push to the live admin API (DB-backed); needed for
   # the webui and for LiteLLMVirtualKey/LiteLLMTeam to mint keys through it.
@@ -16,6 +17,9 @@ spec:
     background_health_checks: true
     health_check_interval: 300
     otel: true
+    tracing:
+      store:
+        type: lens
   litellmSettings:
     drop_params: true
     request_timeout: 900 # intel-llama can outlast the default on long prefills
@@ -25,6 +29,10 @@ spec:
       type: redis
       namespace: "litellm.cache"
       ttl: 3600 # seconds; exact-match response cache
+      # v1.108.32+: exact-cache entries are kept per caller by default, which splits
+      # identical requests across keys and drops hits. All keys live in the one
+      # "scum" team, so share entries per team instead.
+      exact_cache_scope: team
       # No host/port here: REDIS_CLUSTER_NODES below makes litellm build a
       # cluster-aware client for every Redis use (see env), and that takes
       # precedence over host/port regardless.
@@ -123,6 +131,13 @@ spec:
     # own convention, not "<clustername>-valkey".
     - name: REDIS_CLUSTER_NODES
       value: '[{"host": "valkey-llm-router.aiml.svc.cluster.local", "port": "6379"}]'
+    - name: REDIS_USERNAME
+      value: litellm
+    - name: REDIS_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: litellm-valkey-credentials
+          key: password
     - name: OTEL_EXPORTER_OTLP_ENDPOINT
       value: http://k8s-monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
     - name: OTEL_EXPORTER_OTLP_PROTOCOL
@@ -133,12 +148,25 @@ spec:
       value: groups
     - name: OIDC_GROUP_TO_ROLE_MAP
       value: '{"llm-admin":"proxy_admin","llm-user":"internal_user_viewer"}'
-  route:
-    hostnames:
-      - llm.cloud.danmanners.com
-    parentRefs:
-      - kind: Gateway
-        group: gateway.networking.k8s.io
-        name: gwapi
-        namespace: default
-        sectionName: https-cloud
+    - name: LITELLM_OTEL_V2
+      value: "true"
+    - name: LITELLM_OTEL_INTEGRATION_ENABLE_METRICS
+      value: "true"
+    - name: LITELLM_LENS_URL
+      value: http://lens.lens.svc.cluster.local:4318
+    - name: LITELLM_LENS_PUBLIC_URL
+      value: https://lens.cloud.danmanners.com
+    - name: LITELLM_LENS_SERVICE_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: lens-connection
+          key: service-token
+    - name: LENS_GATEWAY_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: lens-connection
+          key: gateway-secret
+
+  # No `route:` here. The operator's generated HTTPRoute can't carry
+  # annotations, so httproute.yaml defines it instead (for the public
+  # external-dns target).

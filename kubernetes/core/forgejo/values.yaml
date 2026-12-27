@@ -63,7 +63,7 @@ controllers:
             protocol: TCP
         image:
           repository: codeberg.org/forgejo/forgejo
-          tag: "16.0.5"
+          tag: "16.0.7"
           pullPolicy: "IfNotPresent"
         securityContext:
           allowPrivilegeEscalation: false
@@ -271,22 +271,11 @@ service:
         targetPort: redis
         protocol: TCP
 
-  extname:
-    enabled: true
-    primary: false
-    controller: api
-    type: ExternalName
-    externalName: unifi-home.homelab.danmanners.com
-    annotations:
-      external-dns.alpha.kubernetes.io/hostname: *domain
-      external-dns.alpha.kubernetes.io/ttl: "300"
-
 route:
   api:
     enabled: true
     kind: HTTPRoute
     annotations:
-      external-dns.alpha.kubernetes.io/controller: "false"
       gatus.home-operations.com/enabled: "false"
       gatus.home-operations.com/endpoint: |-
         name: Forgejo
