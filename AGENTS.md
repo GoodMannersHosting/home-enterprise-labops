@@ -80,7 +80,7 @@ through the `litellm` CNPG database in `database`.
 **Backends registered** (see `kubernetes/services/llm-router/models/`):
 
 - **nvidia-vllm** — `vllm-openai` serving **Inkling-2-Mini** (26.4B looped MoE) via `inkling-2-mini` on the RTX 5090 (`quantumleap`). Cost tracking: `$2.39` in / `$2.83` out per 1M tokens ($0.00000239/$0.00000283 per token).
-- **intel-glimmer** — llama.cpp SYCL serving **Muse-Glimmer-1.5-30B** Ora **3.1bpw** (mixed per-layer, ~10.7 GB) on the ARC B70 PRO (`intellectual`), 300k context, `glimmer.cloud.danmanners.com`. **This owns the Intel device.**
+- **intel-glimmer** — llama.cpp SYCL serving **Muse-Glimmer-1.5-30B** Ora **3.1bpw** (mixed per-layer, ~10.7 GB) on the ARC B70 PRO (`intellectual`), 300k total context (2 slots × ~150k), `glimmer.cloud.danmanners.com`. **This owns the Intel device.**
 - **intel-vl** — llama.cpp SYCL serving **Qwen3-VL-8B-Instruct** (Q4_K_M) on the ARC B70 PRO, 32k context, `intel-vl.cloud.danmanners.com`. **Parked at `replicas: 0`** — text reasoning moved onto intel-glimmer; parked vision sibling.
 - **intel-vllm** — `intel/llm-scaler-vllm` serving **Qwen3.6-35B-A3B** (sym_int4, 114k input / 16k output), registered as `intel-qwen36`. **Parked at `replicas: 0`** — the vLLM rollback for the Intel node.
 - **intel-llama** — llama.cpp SYCL serving **Recursive Flint** (39.8B MoE, ~2.5B active) via `unsloth/flint-GGUF:UD-Q3_K_XL`, full 262k context. **Parked at `replicas: 0`**.

@@ -28,38 +28,37 @@ re-adds a vision backend.
 | ---- | ----- |
 | Hugging Face repo | `oracomputing/Muse-Glimmer-1.5-30B-Ora-GGUF` |
 | Weights | `Muse-Glimmer-1.5-30B-Ora-3.1bpw.gguf` (10.74 GB) |
-| Quantization | Mixed per-layer (IQ2_XS/IQ2_S/IQ3_S/IQ3_XXS/IQ4_XS/Q4_K/Q5_K/Q6_K/F32) — "Ora" allocation, not a single-type quant |
+| Quantization | Mixed per-layer — "Ora" allocation, not a single-type quant |
 | Vision projector | Not deployed (text-only) |
-| Context | `300000` (~4.5× the card's tested `65536`; fits with 4 slots — see below) |
-| Parallel | `4` (team of 4; the card benchmarks single-slot — see below) |
-| Image | Same pin as `../intel-vl` (`llama.cpp b11849`, SYCL build for Arc B70 PRO) |
-| Sampling | `temp 1.0`, `top-p 0.95`, `top-k 64` (card-recommended for the reasoning benchmarks) |
+| Context | `300000` across 2 slots, ≈ **`150,016` per user** (see below) |
+| Parallel | `2` (two concurrent users — see below) |
+| Image | Same pin as `../intel-vl` (SYCL build for Arc B70 PRO) |
+| Sampling | `temp 1.0`, `top-p 0.95`, `top-k 64` |
 
 ## About the context size and parallelism
 
-The default context (`131072`) doubles the card's tested `65536`. The card benchmarks
-at `65536`; nothing in it tests 128k+. The math for the card's 32 GB Arc
-B70 PRO shows it's fine: full-attention KV at q8_0 is ~6.7 KB/token (13 layers,
-~0.9 GB at 131k, ~1.9 GB at 262k, ~6.9 GB at the native 1,048,576 max). The
-sliding-window layers (39 of 52, window 2048) cost ~40 MB total regardless of
-context. Don't go to 1M just to get it — a 1M-token prompt on a single slot is
-a very long prefill wait, and nothing in the card shows beyond-65k quality.
-If you want the larger card model like intel-llama runs (262k), a second
-quick check of the card's benchmark config and a live-prompt smoke test is the
-honest way to confirm.
+The default context is `300000` total across `--parallel 2`, giving each slot
+~150k tokens (~150,016, padded to 256). The card benchmarks at `65536`; nothing
+in it tests beyond that. The math for the card's 32 GB Arc B70 PRO shows the
+per-slot contexts are fine: full-attention KV at q8_0 is ~6.7 KB/token (13
+layers), ~0.9 GB at 131k, ~1.0 GB at 150k, ~6.9 GB at the native 1,048,576
+max. The sliding-window layers (39 of 52, window 2048) cost ~40 MB per slot
+regardless of context. Don't go to 1M just to get it — a 1M-token prompt is a
+very long prefill wait on a single slot, and nothing in the card shows
+beyond-65k quality.
 
 **Concurrency matters more than context here.** The `scum` team is 4 people
-sharing this one card, so the deployment sets `--parallel 4`: each slot
-pre-allocates its own full 131k context (~2.0 GB each; ~8.0 GB total), and
-the 32 GB card stays within budget with ~13 GB headroom. Each slot decodes
-slightly slower as it shares the card, but requests start immediately instead
-of queueing — usually the right trade for a shared team endpoint. If per-user
-speed suffers, options that stay within the same memory shape:
+sharing this one card, so the deployment sets `--parallel 2`: two slots
+pre-allocate their slices of the 300k context (~1.1 GB each; ~2.2 GB total),
+and the 32 GB card stays within budget with ~13 GB headroom. Two users start
+immediately; a 3rd or 4th user queues. Each slot decodes slightly slower as
+it shares the card, but requests start instead of queueing. If per-user speed
+suffers, options that stay within the same memory shape:
 
-- `--parallel 2` (~18 GB total, gentlest per-user speed)
-- `ctx-size 65536` (card-tested config) with `--parallel 4` (~14 GB total)
-- `--parallel 4` at 300k is ~22-23 GB — fine, but the tightest setting on this
-  card; watching usage after the first sync is the honest check.
+- `--parallel 4` (~17-18 GB) for 4 concurrent users, each with a 75k
+  context — the tradeoff to revisit if 3-4 users hit this at once
+- `--parallel 1` (~13 GB) for the biggest per-user context (300k) with one user
+- `ctx-size 65536` with `--parallel 2` for the card-tested context (~14 GB)
 
 Do not split into a per-user deployment — only one may hold
 `gpu.intel.com/xe` on this node.

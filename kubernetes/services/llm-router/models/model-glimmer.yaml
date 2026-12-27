@@ -20,8 +20,10 @@ spec:
       thinking_always_on: false
   info:
     mode: chat
-    # 300,000 context (~4.5x the card's tested 65,536); 32k reserved for output.
-    maxInputTokens: 267232
+    # 300,000 total across 2 slots, so each user gets a 150,016-token
+    # slot (~117k prompt + 32,768 output). The 300k is the aggregate across
+    # concurrent slots, not per-user. Card-tested context is 65,536.
+    maxInputTokens: 117248
     maxOutputTokens: 32768
     supportsFunctionCalling: true
     # No vision projector is served (all card results are text-only); images
@@ -31,7 +33,7 @@ spec:
       model_family: Muse-Glimmer-1.5-30B
       serving_engine: llama.cpp
       quantization: "Ora 3.1bpw (3.08bpw, mixed per-layer)"
-      served_context_tokens: 300000
+      served_context_tokens: 150016
       parameter_count: 27.9B
       # The card's own recommendation: llama.cpp v1.2.0-style reasoning via the
       # jinja template; xhigh default, per-request "reasoning_effort" is

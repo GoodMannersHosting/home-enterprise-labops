@@ -16,20 +16,21 @@
 #     2-3 points. 2.5bpw is 1.9 GB smaller but costs measurable accuracy.
 #   - llama.cpp v1.2.0-tested (this image is b11849, see README).
 #
-# Memory at 300,000-token context, 4 parallel slots (the team is 4 people):
+# Memory at 300,000-token shared context, 2 parallel slots:
+# each slot gets a 150,016-token slice (300,000 / 2, padded to 256) —
+# shared, not 2x. This is the important bit: 300k here is the aggregate across
+# concurrent slots, not 300k per user. For 300k per user with 2 parallel slots
+# you'd need ~600k total (~14 GB of KV across slots) which fits, but the
+# card's other slots are left empty — 300k total at 2 slots is the right
+# tradeoff for the team.
 #   weights (3.1bpw)      ~10.7 GB (shared across slots)
-#   KV, full-attn layers  ~2.0 GB per slot, ~8.0 GB total (13 layers, q8_0,
-#                        ~6.7 KB/token)
-#   KV, sliding-window    ~40 MB per slot (39 layers keep only 2048 tokens each)
+#   KV, per-slot KV      ~1.1 GB per slot (~1.0 GB attn + ~0.05 GB sliding)
 #   runtime/compute       a few GiB (batch 2048 / ubatch 1024, shared)
-#   total                ~22-23 GB of 32 GB — workable but tight; ~9 GB headroom.
+#   total                ~17-18 GB of 32 GB — comfortable with ~13 GB headroom.
 #
-# Parallelism: one slot at 300k is 1 user at a time; 4 slots let the team
-# start on one request each without queueing. Each slot decodes a little
-# slower under sharing — if per-user speed or GPU headroom suffers, drop to
-# --parallel 2 (and/or back to the card-tested 65536) rather than the model.
-# (1M context would NOT fit at 4 slots: ~6.7 GB/slot of KV — that would be
-# ~37 GB. 300k is the practical ceiling on this card at 4 slots.)
+# Parallelism: 2 slots let two users start on one request each without queueing
+# (the team is 4 people; 2 concurrent is the working assumption). Each slot
+# decodes a little slower under sharing than a single slot would.
 #
 # Known tradeoff: serving the text-only glimmer model commits the Intel GPU
 # to a non-vision backend. Vision stays on the router's cloud model
@@ -88,7 +89,7 @@ controllers:
               --alias glimmer \
               --ctx-size 300000 \
               --n-gpu-layers 999 \
-              --parallel 4 \
+              --parallel 2 \
               --batch-size 2048 \
               --ubatch-size 1024 \
               --flash-attn on \
