@@ -6,7 +6,7 @@ metadata:
   name: cnpg
   namespace: argocd
   labels:
-    chartVersion: &chartVersion 0.29.1
+    chartVersion: &chartVersion 0.30.0
 spec:
   destination:
     namespace: database
