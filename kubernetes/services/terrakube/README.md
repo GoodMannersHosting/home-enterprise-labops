@@ -7,9 +7,12 @@ RBAC, CLI/API). Deployed from the
 [`../../applications/terrakube.yaml`](../../applications/terrakube.yaml)).
 
 The chart pins the app image via `appVersion` (currently 2.33.1); the
-component images are overridden to the latest stable release (2.33.3) with
+component images are overridden to the latest stable release (2.34.3) with
 the `version:` keys in `values.yaml` — remove those once the chart ships
-with the new app version.
+with the new app version. The bump is currently required: 2.33.x predates
+two executor fixes that eliminate JGit `TransportException: Short read of
+block` / stalled clones — see #4225 (clone timeout + retry, 2.34.3) and
+#4236 (JGit 8.0.0 upgrade).
 
 ## What gets deployed
 
@@ -51,11 +54,17 @@ namespace, `secret/` mount) under `dan/terrakube/` and are synced into the
 | `dan/terrakube/dex` | `terrakube-dex-secrets` | `client-id`, `client-secret` (Authentik app) |
 | `dan/terrakube/postgres` | `terrakube-db-creds` | `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASS` |
 
-\* **Stored base64-encoded on purpose.** The chart b64-encodes `patSecret` /
-`internalSecret` when generating these secrets and the API b64-decodes them
-at runtime, so the values you store in OpenBao must already be base64.
-Generate one with `openssl rand -base64 24` and store the output verbatim —
-do **not** base64-encode it a second time.
+\* **Stored base64-encoded on purpose.** The API b64-decodes `patSecret` /
+`internalSecret` at runtime, so the values you store in OpenBao must already be
+base64 — and specifically **URL-safe** base64 (no `+`, `/` or `=` padding),
+because the API decodes with the base64url decoder. Generate one from
+`openssl rand 32 | base64 | tr '+/' '-_' | tr -d '='` (**32 bytes**, not 24 —
+the decoded key must be >= 256 bits or JWT HMAC-SHA rejects it with
+WeakKeyException) and store the output verbatim — do **not** base64-encode it
+a second time, and do **not** use `openssl rand -base64` alone (the standard
+alphabet breaks the decoder with "Illegal base64url character: '+'"). On
+OpenSSL versions that support it, `openssl rand -base64url 32` is the
+equivalent one-liner.
 
 ## One-time setup (before first sync)
 
@@ -77,11 +86,15 @@ In `https://auth.goodmanners.services` (same provider as the `argo-cd` /
 
 ```bash
 export VAULT_ADDR=https://keeper.goodmanners.services
-bao login -method=oidc role=keeper-admin
+# The secrets live in the "homelab-dan" namespace (matching the ESO
+# ClusterSecretStore) — without this, `bao` silently targets the default
+# namespace and fails with "K/V engine mount must be version 2 for patch support".
+export BAO_NAMESPACE=homelab-dan
+bao login -method=oidc role=keeper-admin -namespace=homelab-dan
 
 # Random values (generate once, reuse across the secrets below)
-PAT=$(openssl rand -base64 24)            # store verbatim (already base64)
-INTERNAL=$(openssl rand -base64 24)       # store verbatim (already base64)
+PAT=$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=')   # store verbatim (already base64)
+INTERNAL=$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=') # store verbatim (already base64)
 MINIO_USER="terrakube"
 MINIO_PASS=$(openssl rand -base64 18)
 DB_PASS=$(openssl rand -base64 18)
@@ -150,6 +163,32 @@ curl -fsS https://terrakube-api.cloud.danmanners.com/.well-known/openid-configur
 
 ## Operations
 
+- **Rotate API/registry PAT or InternalSecret** (e.g. mis-generated/legacy
+  value, or for routine rotation): regenerate the 32-byte values as shown in
+  the setup section, then **patch** (never `bao write`) — `write` replaces the
+  whole path and would erase `DatasourcePassword`, the AWS keys and
+  `DexClientId`, which the other components read:
+
+  ```bash
+  export BAO_NAMESPACE=homelab-dan
+  PAT=$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=')
+  INTERNAL=$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=')
+
+  bao kv patch -mount=secret dan/terrakube/api PatSecret="${PAT}" InternalSecret="${INTERNAL}"
+  bao kv patch -mount=secret dan/terrakube/executor InternalSecret="${INTERNAL}"
+  bao kv patch -mount=secret dan/terrakube/registry PatSecret="${PAT}" InternalSecret="${INTERNAL}"
+  ```
+
+  Then force the ExternalSecrets to refresh and restart the components that
+  read secrets at startup:
+
+  ```bash
+  kubectl delete secret terrakube-api-secrets terrakube-executor-secrets terrakube-registry-secrets -n terrakube
+  kubectl rollout restart deploy/terrakube-api deploy/terrakube-executor deploy/terrakube-registry -n terrakube
+  ```
+
+  This rotates the signing key used for personal API tokens: previously
+  created tokens become invalid and must be re-issued in the UI.
 - **Rotate the Authentik client**: change `client-secret` (and
   `client-id` if needed) in OpenBao under `dan/terrakube/dex`; ESO refreshes
   the secret within an hour (or `kubectl delete secret terrakube-dex-secrets

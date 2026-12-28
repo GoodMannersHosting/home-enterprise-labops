@@ -89,14 +89,16 @@ dex:
         public: true
 
 # --- App version pin -----------------------------------------------------------
-# Chart 4.7.12 (latest) pins appVersion 2.33.1 via `default .Chart.AppVersion`;
-# the latest stable Terrakube release is 2.33.3 (2.33.2/2.33.3 are patch fixes
-# only). The `version:` overrides below bump all four component images — drop
-# them once a chart ships with 2.33.3.
+# Chart 4.7.20 pins appVersion 2.33.1 via `default .Chart.AppVersion`; the
+# latest stable release is 2.34.3. Bumping the images to 2.34.3 is required for
+# the executor's cloned-git timeout and retry fix (#4225): on 2.33.3 the
+# workspace ref probe / clone can fail with JGit TransportException "Short
+# read of block". The `version:` overrides below bump all four component
+# images — drop them once a chart ships with 2.34.3.
 
 # --- Database: shared cluster PostgreSQL (db-rw.database.svc) ------------------
 api:
-  version: "2.33.3"
+  version: "2.34.3"
   # terrakube-api-secrets comes from the terrakube-api ExternalSecret.
   existingSecret: true
   enabled: true
@@ -156,11 +158,12 @@ api:
 
 # --- Executor / registry -------------------------------------------------------
 executor:
-  version: "2.33.3"
+  version: "2.34.3"
   enabled: true
-  # Keep env-based secret mounting (4.7.20 defaults to the file-based
-  # in-memory emptyDir volume, which requires executor >= 2.34.0; this chart
-  # pins 2.33.3, so that path crashes on ${InternalSecret} and refuses to boot).
+  # Keep env-based secret mounting: env-based mounting is what the
+  # terrakube-executor ExternalSecret provisions (existingSecret: true),
+  # and matches the api/registry secrets. The chart's file-based in-memory
+  # emptyDir volume (chart default, executor >= 2.34.0) is not used here.
   emptyDirSecret: false
   # terrakube-executor-secrets comes from the terrakube-executor ExternalSecret.
   existingSecret: true
@@ -168,14 +171,14 @@ executor:
   replicaCount: "1"
 
 registry:
-  version: "2.33.3"
+  version: "2.34.3"
   enabled: true
   # terrakube-registry-secrets comes from the terrakube-registry ExternalSecret.
   existingSecret: true
   replicaCount: "1"
 
 ui:
-  version: "2.33.3"
+  version: "2.34.3"
 
 # --- Storage: bundled MinIO (no S3/RGW object store in this cluster) -----------
 storage:
