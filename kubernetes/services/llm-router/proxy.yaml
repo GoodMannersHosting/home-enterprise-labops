@@ -5,7 +5,14 @@ metadata:
   name: router
   namespace: aiml
 spec:
-  image: ghcr.io/berriai/litellm:v1.114.0@sha256:083269b7619034e75be8fbbd04aa05abadcdd509cc48b786338bd81bf5754ab4
+  image: >-
+    ghcr.io/berriai/litellm:v1.116.0@sha256:3da50b8ad7c69c7188b1da1bde3c42f0b60d87abdf4d931a374e916dfc041c31
+  # v1.116.0 (2026-12-29): patches the Dec 18 critical/high advisories in the
+  # 1.114.x line - GHSA-6g5v-v6mm-qqfv (mixed-case Content-Type bypass),
+  # GHSA-w3rf-r5cc-8jcg (spend-log query injection), GHSA-9wxp-g93x-vmcv (unauth
+  # spend injection), GHSA-p8hg-wgxh-3m7x (MCP discovery host redirect), all
+  # fixed in >= 1.114.1. Earlier 1.114.x known issues (Admin UI pip-install 404)
+  # are fixed as of 1.114.3 / 1.115.1.
   # No modelSelector: adopts every LiteLLMModel in aiml.
   applyMode: api # models push to the live admin API (DB-backed); needed for
   # the webui and for LiteLLMVirtualKey/LiteLLMTeam to mint keys through it.
