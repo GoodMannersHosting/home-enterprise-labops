@@ -64,7 +64,7 @@ concourse:
         # Only Authentik users in this group are allowed in the main team.
         # Create the group in Authentik first (see README.md).
         oidc:
-          group: concourse-users
+          group: Concourse-CI-Admins
       oidc:
         enabled: true
         displayName: Authentik
