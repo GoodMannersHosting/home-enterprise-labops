@@ -87,7 +87,16 @@ concourse:
     encryption:
       enabled: false
 
-# --- Web route (Gateway API) --------------------------------------------------
+  # Worker runtime (concourse.worker.runtime).
+  #
+  # Houdini: pipeline tasks run directly on the host, without sandbox
+  # isolation. Required because the cluster nodes run Cilium in full eBPF
+  # mode (netkit) and the kernels have no iptables/netfilter — the default
+  # runtime (containerd-garden-backend) cannot initialize its sandbox
+  # firewall and crash-loops. Accepted risk; see README.md.
+  worker:
+    runtime: houdini
+
 web:
   route:
     enabled: true

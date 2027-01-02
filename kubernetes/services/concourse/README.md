@@ -74,11 +74,11 @@ In `https://auth.goodmanners.services`:
    `<externalUrl>/sky/issuer` is the dex issuer, and the connector callback
    is its `/callback`)
 3. Scopes: keep `openid`, `profile`, `email` (and **`groups`** — the only
-   users in the Authentik group `concourse-users` are allowed into the
+   users in the Authentik group `Concourse-CI-Admins` are allowed into the
    main team)
-4. Create a group **`concourse-users`** (in Authentik's groups admin) and
+4. Create a group **`Concourse-CI-Admins`** (in Authentik's groups admin) and
    add the users who should be allowed in the CI (`mainTeam.oidc.group:
-   concourse-users`). Do not leave the group empty — everyone is then
+   Concourse-CI-Admins`). Do not leave the group empty — everyone is then
    rejected.
 5. Copy the app's **Client ID** and **Client Secret** into the OpenBao
    secrets below.
@@ -140,6 +140,14 @@ ESO refresh.
 
 ## Constraints
 
+- **Houdini runtime (accepted risk).** The worker runs with
+  `concourse.worker.runtime: houdini` because the cluster nodes are Cilium
+  + BPF/netkit with no iptables/netfilter kernel support, which the default
+  runtime (containerd-garden-backend) requires for its sandbox firewall.
+  Houdini runs pipeline tasks **directly on the host** — no sandboxing, no
+  isolation, no network containment. If you want proper sandboxing later,
+  switch the runtime to the default and enable iptables/netfilter on the
+  nodes first.
 - The worker statefulset runs **privileged** containers (default chart
   behavior) — required for pipeline execution; the namespace labels
   enforce that.

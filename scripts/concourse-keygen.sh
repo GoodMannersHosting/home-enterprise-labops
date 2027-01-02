@@ -93,8 +93,8 @@ Reference values to type into Authentik:
   Groups claim: groups (default; the chart reads this claim)
 
   Group (create in Authentik's groups admin, add every allowed user):
-    concourse-users
-    Do not leave it empty: mainTeam.oidc.group=concourse-users
+    Concourse-CI-Admins
+    Do not leave it empty: mainTeam.oidc.group=Concourse-CI-Admins
     means only group members can attempt to log into the CI.
 
   Client ID / Client Secret
