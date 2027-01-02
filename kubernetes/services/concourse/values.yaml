@@ -1,0 +1,107 @@
+---
+# Values for the concourse/concourse Helm chart (pinned in
+# kubernetes/applications/concourse.yaml). Docs:
+# https://github.com/concourse/concourse-chart
+#
+# Secrets are NOT managed by the chart (secrets.create: false) — they are
+# synced from OpenBao by the ExternalSecrets in this directory. The chart's
+# default values.yaml contains *checked-in* demo host/worker keys that must
+# never be deployed; this file overrides them with empty values.
+
+# --- Image ------------------------------------------------------------------
+# Pin the app image by digest (not tag) so the deployment is immutable.
+# This is the manifest-list digest for concourse/concourse:8.3.4; bump both
+# `imageDigest` and the chart version together.
+imageDigest: |-
+  sha256:a5362362e0b40b2713b08598f44c12fcd61ca9b6e31bc990cb17dcf82c962f10
+
+# --- Persistence ------------------------------------------------------------
+persistence:
+  enabled: true
+  worker:
+    storageClass: ceph-block-retain
+    size: 20Gi
+
+# --- PostgreSQL: shared cluster instance (db-rw.database.svc) ----------------
+# The chart's bundled Postgres is explicitly not production-ready, so we use
+# the shared CNPG instance (same pattern as terrakube). The `concourse` role
+# and database are created by db-init-job.yaml.
+postgresql:
+  enabled: false
+  service:
+    enabled: false
+
+# --- Secrets ------------------------------------------------------------------
+# The chart must not own the web/worker secrets.
+secrets:
+  create: false
+
+# --- Concourse web component --------------------------------------------------
+concourse:
+  web:
+    # Public URL — required for OIDC redirects/login-page URLs. Also
+    # reflected by the web.route HTTPRoute hostname.
+    externalUrl: "https://ci.cloud.danmanners.com"
+
+    # Shared CNPG instance (role/database created by db-init-job.yaml).
+    postgres:
+      host: db-rw.database.svc.cluster.local
+      port: 5432
+      database: concourse
+      sslmode: disable
+
+    # OIDC auth via Authentik (auth.goodmanners.services). The Authentik app
+    # must be created first (see README.md). Local basic-auth is off so all
+    # logins go through Authentik.
+    localAuth:
+      enabled: false
+
+    auth:
+      mainTeam:
+        # Chart default ("test") is harmless with local auth off, but keep it
+        # empty so no local-user allowlist leaks into the env.
+        localUser:
+        # Only Authentik users in this group are allowed in the main team.
+        # Create the group in Authentik first (see README.md).
+        oidc:
+          group: concourse-users
+      oidc:
+        enabled: true
+        displayName: Authentik
+        # Authentik userinfo emits `preferred_username`, not `username`.
+        userNameKey: preferred_username
+        # Authentik OIDC issuer for the `concourse` application
+        # (per-app issuer mode). The Authentik app must be created first
+        # (see README.md).
+        issuer: https://auth.goodmanners.services/application/o/concourse
+        scope: openid profile email groups
+
+    # Pipeline-config encryption at rest (encryption-key in the web secret).
+    # Deliberately left OFF: the chart only renders CONCOURSE_ENCRYPTION_KEY
+    # when `secrets.encryptionKey` is set in values.yaml, and that value must
+    # be truthy for the env var to be emitted — which would force either the
+    # real key into git (never do this) or a meaningless placeholder. Bring
+    # the key in via ESO and set `secrets.encryptionKey: "managed-externally"`
+    # above if you want it — see README.md / NOTES.txt in the chart for the
+    # exact contract.
+    encryption:
+      enabled: false
+
+# --- Web route (Gateway API) --------------------------------------------------
+web:
+  route:
+    enabled: true
+    hostnames:
+      - ci.cloud.danmanners.com
+    parentRefs:
+      - kind: Gateway
+        group: gateway.networking.k8s.io
+        name: gwapi
+        namespace: default
+        sectionName: https-cloud
+    annotations:
+      external-dns.kubernetes.io/ttl: "300"
+
+# --- Worker component ---------------------------------------------------------
+worker:
+  replicas: 2
