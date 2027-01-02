@@ -1,0 +1,26 @@
+# demo/hello-world.yml — the smallest possible Concourse pipeline.
+# Validates the worker end-to-end: pulls an image, runs a task, prints output.
+resources:
+  - name: alpine
+    type: registry-image
+    source:
+      repository: docker.io/library/alpine
+      tag: "3.21"
+
+jobs:
+  - name: hello-world
+    plan:
+      - get: alpine
+      - task: hello
+        image: alpine
+        config:
+          platform: linux
+          run:
+            path: /bin/sh
+            args:
+              - -c
+              - |
+                echo "hello from concourse!"
+                echo "hostname: $(hostname)"
+                echo "pwd: $(pwd)"
+                date
