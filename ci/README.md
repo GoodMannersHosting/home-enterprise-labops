@@ -23,8 +23,8 @@ Prerequisites: `fly` authenticated against the instance (`fly -t ci`)
 and the main team with OIDC access (see `scripts/concourse-keygen.sh`).
 
 ```bash
-fly -t ci set-pipeline -n -f ci/hello-world.yml
-fly -t ci set-pipeline -n -f ci/artifacts-demo.yml
+fly -t ci set-pipeline -n -c ci/hello-world.yml
+fly -t ci set-pipeline -n -c ci/artifacts-demo.yml
 ```
 
 Then trigger them via the UI or with `fly -t ci trigger-job <pipeline>/<job>`.

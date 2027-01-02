@@ -1,6 +1,7 @@
 # demo/artifacts-demo.yml — demonstrates pipeline artifacts passing
-# between tasks. The `build` task writes a summary file, the `verify`
-# task reads it back and fails the build if the content is unexpected.
+# between tasks. The `build` task writes files to the mounted output
+# volumes, the `verify` task reads them back via inputs and fails the
+# build if the content is unexpected.
 resources:
   - name: alpine
     type: registry-image
@@ -30,8 +31,8 @@ jobs:
                   echo "hello=from $BUILD_ID"
                   echo "host=$(uname -a)"
                   echo "date=$(date -Iseconds)"
-                } > summary.txt
-                echo "$BUILD_ID" > build-id.txt
+                } > summary/summary.txt
+                echo "$BUILD_ID" > build-id/build-id.txt
                 echo "build finished ($BUILD_ID)"
       - task: verify
         image: alpine
@@ -46,9 +47,9 @@ jobs:
               - -c
               - |
                 set -e
-                echo "received build-id: $(cat build-id.txt)"
-                cat summary.txt
-                grep -q "hello=" summary.txt || {
+                echo "received build-id: $(cat build-id/build-id.txt)"
+                cat summary/summary.txt
+                grep -q "hello=" summary/summary.txt || {
                   echo "ERROR: summary missing expected content"
                   exit 1
                 }
