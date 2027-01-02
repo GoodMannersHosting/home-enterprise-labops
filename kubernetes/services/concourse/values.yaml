@@ -73,7 +73,7 @@ concourse:
         # Authentik OIDC issuer for the `concourse` application
         # (per-app issuer mode). The Authentik app must be created first
         # (see README.md).
-        issuer: https://auth.goodmanners.services/application/o/concourse/
+        issuer: "https://auth.goodmanners.services/application/o/concourse/"
         scope: openid profile email groups
 
     # Pipeline-config encryption at rest (encryption-key in the web secret).
